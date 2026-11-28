@@ -131,7 +131,9 @@ The **Vue UI layer** (everything under `src/`) is documented in [`docs/ui/`](doc
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
 A framework-agnostic, dependency-free physiological simulation engine (whole-body neonatal
-cardiorespiratory model; the one shipped scenario is the healthy term neonate at 72 h). It runs in a dedicated Web Worker (`ModelEngine.js`) and
+cardiorespiratory model, from neonates to adults; the root scenario is the healthy term neonate at 72 h, and the other
+shipped scenarios (transition, ToF, HLHS, adult woman and man, pregnancy) are generated from it: see
+[docs/MODEL_DEFINITIONS.md](docs/MODEL_DEFINITIONS.md)). It runs in a dedicated Web Worker (`ModelEngine.js`) and
 is controlled from the main thread through the `Model` wrapper (`Model.js`).
 
 This repository is self-contained: it has no runtime or build dependencies, and the tooling
@@ -7252,9 +7254,20 @@ A scenario file is a single JSON document that describes one complete patient/ex
 
 > **This repo is the source of truth for scenarios — edit `model_definitions/` here.**
 >
-> **Only `term_neonate_72h` is shipped.** It was `term_neonate` until 2026-10-26; `Model.load` and `build_patient.mjs` still accept that name (`helpers/ScenarioAliases.js`). `term_neonate_72h` is the literature-validated healthy term
-> neonate at 72 h ([TermNeonateReference](./TermNeonateReference.md)) and the root every other patient is
-> built from.
+> **The root scenario is `term_neonate_72h`**, the literature-validated healthy term neonate at 72 h
+> ([TermNeonateReference](./TermNeonateReference.md)). Every other shipped scenario is generated from it by a script in
+> `scripts/`. It was `term_neonate` until 2026-10-26; `Model.load` and `build_patient.mjs` still accept that name
+> (`helpers/ScenarioAliases.js`). The shipped set (`model_definitions/index.json`):
+>
+> | Scenario | Patient | Generator | Reference |
+> |---|---|---|---|
+> | `term_neonate_72h` | healthy term neonate, 72 h | (root) | [TermNeonateReference](./TermNeonateReference.md) |
+> | `term_neonate_1h`, `_12h`, `_24h` | the transition: 1, 12 and 24 h after birth | `_make_term_transition.mjs --age` | [TermTransitionReference](./TermTransitionReference.md) |
+> | `tof_pink`, `tof`, `tof_severe`, `tof_pa` | tetralogy of Fallot at 72 h, four grades | `_make_tof.mjs` | [TofReference](./TofReference.md) |
+> | `hlhs` | hypoplastic left heart syndrome, 48 h, on PGE1 | `_make_hlhs.mjs` | [HlhsReference](./HlhsReference.md) |
+> | `adult_female` | healthy woman, 26 y, 60 kg, 1.65 m | `_make_adult_female.mjs` | [AdultFemaleReference](./AdultFemaleReference.md) |
+> | `adult_male` | healthy man, 26 y, 78 kg, 1.80 m | `_make_adult_female.mjs --subject male` | [AdultMaleReference](./AdultMaleReference.md) |
+> | `adult_female_pregnant_24wk`, `_30wk`, `_36wk` | `adult_female` pregnant at 24, 30 and 36 weeks | `_make_adult_female_pregnant.mjs --ga` | [PregnancyReference](./PregnancyReference.md) |
 >
 > Consumers generate their own copy from it. In the [explain-ui](https://github.com/explain-labs/explain-ui)
 > web app, `scripts/sync-scenarios.mjs` copies this directory into its `public/model_definitions/`
@@ -7479,7 +7492,7 @@ Each entry `X` maps to `model_definitions/X.json` and is a valid argument to `Mo
 ````markdown
 # MaternalPlacenta
 
-> **Experimental across gestation.** Calibrated at one point, 36 weeks, in `adult_female_pregnant_36wk` (see [Usage in the scenarios](#usage-in-the-scenarios)); the Pregnancy panel is hidden in the app as unfinished. Its gestational ramp isn't calibrated; see [Assumptions and limitations](#assumptions-and-limitations).
+> **Experimental across gestation.** Calibrated at three points, 24, 30 and 36 weeks, in `adult_female_pregnant_24wk`, `_30wk` and `_36wk`: each scenario's generator trims it to that week's targets (see [Usage in the scenarios](#usage-in-the-scenarios)). The model's own gestational ramp isn't calibrated (see [Assumptions and limitations](#assumptions-and-limitations)), so other weeks are uncalibrated. The Pregnancy panel is hidden in the app as unfinished.
 
 `MaternalPlacenta` is the **mother's** side of the placenta in the adult pregnancy model: the intervillous space (`PL_IVS`), a low-resistance blood lake fed by the spiral arteries off the uterine artery and drained by the uterine veins. It owns no blood. It controls `PL_IVS` and its resistors:
 - the spiral arteries dilate with gestational age, so placental flow grows;
@@ -7591,14 +7604,25 @@ No shipped scenario has a MaternalPlacenta model; a `models.MaternalPlacenta` en
 
 ## Usage in the scenarios
 
-`adult_female_pregnant_36wk` (`scripts/_make_adult_female_pregnant.mjs`, [PregnancyReference](./PregnancyReference.md)):
-`PL_IVS` is a 150 mL clone of `UT_CAP`; the generator trims `PL_IVS`'s base resistance to a placental flow of ~600 mL/min and
-`mp_vo2` to a uteroplacental O2 consumption (with `Uterus`) of ~22 mL/min, the placenta + fetus as an O2 sink. The linear
-ramp alone gives ~70 mL/min at 36 weeks. `PL_IVS` is listed on `UT_VEN.inputs` so its drainage follows `UT_VEN`.
+`adult_female_pregnant_24wk`, `_30wk` and `_36wk` (`scripts/_make_adult_female_pregnant.mjs --ga 24|30|36`,
+[PregnancyReference](./PregnancyReference.md)): `PL_IVS` is a clone of `UT_CAP`, its volume scaled with the uterine flow. The
+generator trims `PL_IVS`'s base resistance to the week's placental flow and `mp_vo2` to the week's uteroplacental O2
+consumption (with `Uterus`), the placenta + fetus as an O2 sink. `PL_IVS` is listed on `UT_VEN.inputs` so its drainage
+follows `UT_VEN`.
+
+| Week | `PL_IVS` volume | Placental flow target | Settled (probe, 2026-11-28) | O2 sink (uterus + placenta + fetus) | Fetus |
+|---|---|---|---|---|---|
+| 24 | 95 mL | 375 mL/min | 318 | 7.4 mL/min | 0.67 kg |
+| 30 | 120 mL | 485 mL/min | 408 | 14 mL/min | 1.56 kg |
+| 36 | 150 mL | 600 mL/min | 518 | 22 mL/min | 2.8 kg |
+
+The placental flow is ~80-90 % of the uterine flow (textbook, grade C); the generator lands ~15 % below the target (the uterine
+inflow is trimmed first and settles ~6 % low). The linear ramp alone gives ~70 mL/min at 36 weeks.
 
 ## References
 
-None calibrated yet.
+The pregnancy scenarios' targets and sources (placental flow, fetal and placental O2 use: Acharya 2009, Metcalfe 1955,
+Challier 1976, Hadlock 1991) are in [PregnancyReference](./PregnancyReference.md).
 
 ````
 
@@ -8955,7 +8979,8 @@ interstitial -> plasma shift ~18 mL); respiratory suite flags only the intended 
 
 - **Slow interstitial -> plasma shift** of ~20 mL per 30 min (slowing; total fluid conserved); re-seeding the interstitium at
   the end did not stop it.
-- **Uterine artery PI 0.9** against the 36-week median 0.69 (low-impedance regime reached, slightly high).
+- **Uterine artery PI above the medians:** 1.35 / 1.34 / 1.15 at 24 / 30 / 36 weeks against 0.94 / 0.77 / 0.69
+  (low-impedance regime reached; 0.9-1.0 at release, raised by the +5 mmHg blood pressure of 2026-11-28; no range in the probe).
 - **Glucose 4.8 and temperature 36.9** settle a little above their targets (their set-points re-anchor to the resting values).
 - **CO2 sensitivity of pregnancy** (x1.6, Jensen 2005) not modelled.
 - **Supine position / aortocaval compression** not modelled (the scenario is left lateral).
@@ -12522,7 +12547,7 @@ No other file in the engine hard-codes these numbers.
 ````markdown
 # Uterus
 
-> **Experimental pregnancy physiology.** `adult_female` uses it non-pregnant, calibrated at rest (see [Usage in the scenarios](#usage-in-the-scenarios)); the Pregnancy panel is hidden in the app as unfinished. Its pregnancy physiology isn't calibrated; see [Assumptions and limitations](#assumptions-and-limitations).
+> **Experimental pregnancy physiology.** `adult_female` uses it non-pregnant, calibrated at rest, and `adult_female_pregnant_24wk`, `_30wk` and `_36wk` pregnant, each trimmed by its generator to that week's targets (see [Usage in the scenarios](#usage-in-the-scenarios)). The model's own gestational ramp isn't calibrated (see [Assumptions and limitations](#assumptions-and-limitations)); the Pregnancy panel is hidden in the app as unfinished.
 
 `Uterus` turns the adult uterine vascular bed (`UT_ART` → `UT_CAP` → `UT_VEN`) into an organ. It holds no blood. It controls those vessels and adds:
 - a uterine oxygen consumption, with blood-flow and oxygen read-outs;
@@ -12637,7 +12662,7 @@ Each step (references resolved lazily; skipped without the three vessels; output
 
 ## Assumptions and limitations
 
-- **Pregnancy isn't calibrated.** Resistance falls linearly with gestation, so flow (∝ 1/R) stays low until the last weeks and then jumps; real uterine flow rises steadily from the first trimester. MAP is non-monotonic with gestation. The maternal blood volume expansion, cardiac output rise and fall in SVR of pregnancy aren't modelled.
+- **The gestational ramp isn't calibrated** (the pregnancy scenarios trim the uterine flow per week instead). Resistance falls linearly with gestation, so flow (∝ 1/R) stays low until the last weeks and then jumps; real uterine flow rises steadily from the first trimester. MAP is non-monotonic with gestation. The maternal blood volume expansion, cardiac output rise and fall in SVR of pregnancy aren't modelled.
 - **Scaling-layer use** (see [Factor system](#factor-system)).
 - **Contractions are a fixed waveform.** No uterine electrophysiology, no oxytocin; `montevideo_units` restates the settings.
 - **The coupling is plumbing only.** No combined mother + fetus scenario uses it.
@@ -12680,15 +12705,30 @@ to a uterine blood flow of 45 mL/min out of the lower body, with the arteriole's
 inflow waveform has a high-resistance Doppler shape (PI 2.7, RI 0.90; reference PI 3.2, P5-P95 1.9-5.0, RI 0.88).
 `ut_vo2` 0.00683 mL/kg/min = 0.41 mL/min (resting smooth muscle x ~55 g, extraction ~5 %), subtracted from
 `Metabolism.vo2` so whole-body VO2 stays 3.2 mL/kg/min. The vessels are not in a ModelScaler group (the pregnancy layers
-live in the scaling layer). `adult_female_pregnant_36wk` (pregnant at 36 weeks; [PregnancyReference](./PregnancyReference.md)): the uterine bed grows x18,
-`UT_VEN`'s resistance is x0.1 (low-impedance inflow, PI ~0.9), and the generator trims `UT_ART` to a total uterine flow of
-~700 mL/min (the linear ramp gives ~205 at 36 weeks). `term_neonate_72h` has no Uterus model.
+live in the scaling layer).
+
+`adult_female_pregnant_24wk`, `_30wk` and `_36wk` (`scripts/_make_adult_female_pregnant.mjs --ga 24|30|36`;
+[PregnancyReference](./PregnancyReference.md)): the uterine bed grows with the uterine mass (~55 g to ~1 kg at 36 weeks, same
+pressures), `UT_VEN`'s resistance is x0.1 (low-impedance inflow) and the generator trims `UT_ART` to the week's total uterine
+flow. The intervillous space is [MaternalPlacenta](./MaternalPlacenta.md).
+
+| Week | Bed growth | Uterine flow target | Settled (probe, 2026-11-28) | Uterine artery PI, model (reference median) |
+|---|---|---|---|---|
+| 24 | x11 | 440 mL/min | 416 | 1.35 (0.94) |
+| 30 | x14 | 570 mL/min | 526 | 1.34 (0.77) |
+| 36 | x18 | 700 mL/min | 649 | 1.15 (0.69) |
+
+The PI is low-impedance but above the reference medians (at release 0.9-1.0; it rose with the +5 mmHg blood pressure of
+2026-11-28; the probe reads it without a range). The 24 and 30-week flows are the 36-week decision (700) scaled by the Flo
+2010 / Konje 2001 longitudinal ratios; the linear
+ramp alone gives ~205 mL/min at 36 weeks. `term_neonate_72h` and `adult_male` have no Uterus model.
 
 ## References
 
 Non-pregnant resting values (`adult_female`): Ziegler 1999 (uterine artery volume flow, PMID 10546712), Bernstein 2002
 (PMID 12039123), Guedes-Martins 2015 (pulsatility index by cycle day, PMID 25742286), Kurjak 1991 (RI, PMID 1936320), Platt
-1990 and Burt 2019 (uterine weight / volume). Pregnancy: none calibrated yet.
+1990 and Burt 2019 (uterine weight / volume). Pregnancy (uterine volume flow and PI by week: Flo 2010, Konje 2001,
+Gómez 2008): see [PregnancyReference](./PregnancyReference.md).
 
 ````
 
