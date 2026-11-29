@@ -10608,8 +10608,9 @@ its own reference doc; this page is the map.
 **For clinicians:** the **[Clinical guide](./CLINICAL_GUIDE.md)** describes the model by organ system for medical
 supervisors, without code, with a one-page summary, the validation status and the limitations.
 
-**PDF:** `scripts/docs_pdf/export_docs_pdf.sh` exports the clinical guide and this whole documentation set as
-two PDFs (pandoc + Chrome).
+**PDF:** [Clinical guide (PDF)](./Explain_Clinical_Guide.pdf) and
+[technical documentation (PDF)](./Explain_Engine_Technical_Documentation.pdf), the whole set below in one file.
+`scripts/docs_pdf/export_docs_pdf.sh --docs` regenerates them (pandoc + Chrome).
 
 **New here?** Start with **[ARCHITECTURE](./ARCHITECTURE.md)** — the whole-model developer overview
 (two-thread design, message protocol, build/step loop, the cross-cutting patterns every model uses,
