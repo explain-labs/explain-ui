@@ -8,6 +8,10 @@ mirroring the two halves of the system — but they live in **two different repo
 | **[`ui/`](./ui/README.md)** | The Vue 3 + Vite + TypeScript **app** layer | `src/` (this repo) | [`ui/UI_ARCHITECTURE.md`](./ui/UI_ARCHITECTURE.md) |
 | **[`explain-engine/docs/`](../explain-engine/docs/README.md)** | The framework-agnostic **physiological simulation engine** (per-class reference) | `explain-engine/` (submodule) | [`explain-engine/docs/ARCHITECTURE.md`](../explain-engine/docs/ARCHITECTURE.md) |
 
+> **For clinicians:** the **[Clinical guide](../explain-engine/docs/CLINICAL_GUIDE.md)** describes the model by organ
+> system for students' medical supervisors, without code: a one-page summary, the validation status and
+> the limitations.
+
 The boundary between the two is real and worth keeping in mind: the **engine** knows nothing about Vue
 and runs inside a Web Worker; the **UI** wraps it on the main thread. The UI docs link *into* the engine
 docs (via `../../explain-engine/docs/X.md`) where the app touches engine internals; the engine docs stay
