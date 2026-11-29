@@ -113,9 +113,20 @@ function onSelect(node: TreeNode) {
   if (typeof node.data === "string") loadDoc(node.data);
 }
 
+// PDFs are not bundled (only .md is), so a link to one in either docs tree
+// opens the committed file on GitHub instead (e.g. the engine's guide PDFs).
+function githubPdfUrl(path: string): string | null {
+  if (!path.endsWith(".pdf")) return null;
+  if (path.startsWith("/explain-engine/"))
+    return "https://github.com/explain-labs/explain-engine/blob/main/" + path.slice("/explain-engine/".length);
+  if (path.startsWith("/docs/")) return "https://github.com/explain-labs/explain-ui/blob/main" + path;
+  return null;
+}
+
 // Intercept clicks on rendered links: keep cross-doc navigation inside the
-// viewer; let external links open a new tab; ignore links to non-doc files
-// (e.g. ../../explain-engine/Model.js source links) so nothing 404s.
+// viewer; let external links open a new tab; open PDFs on GitHub; ignore links
+// to other non-doc files (e.g. ../../explain-engine/Model.js source links) so
+// nothing 404s.
 function onLinkClick(e: MouseEvent) {
   const a = (e.target as HTMLElement)?.closest("a");
   if (!a) return;
@@ -127,6 +138,10 @@ function onLinkClick(e: MouseEvent) {
   // Resolve the relative href against the current doc's path.
   const resolved = new URL(href, "file://" + activeKey.value).pathname;
   if (resolved.endsWith(".md") && docModules[resolved]) loadDoc(resolved);
+  else {
+    const pdf = githubPdfUrl(resolved);
+    if (pdf) window.open(pdf, "_blank", "noopener");
+  }
 }
 
 onMounted(() => loadDoc(activeKey.value));
