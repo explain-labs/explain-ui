@@ -6619,7 +6619,7 @@ Reference values for validating `fetus_24wk`: a healthy human fetus **in utero a
 gestational age, singleton, not in labour, the mother at rest. Compiled 2026-11-30 with the author, one group at a time.
 
 The machine-readable version is [`scripts/reference/fetus_24wk.json`](../scripts/reference/fetus_24wk.json), built (with this
-page) by `scripts/reference/_build_fetus_24wk_reference.py` and read by
+page) by `scripts/reference/_build_fetus_reference.py` and read by
 `scripts/probe_term_reference.mjs fetus_24wk --ref scripts/reference/fetus_24wk.json`. Per-kg values use 0.65 kg.
 How the scenario is built and where it lands against these values: [fetal_circulation](./fetal_circulation.md).
 
@@ -6716,7 +6716,7 @@ human fetus.
 | Placental (umbilical) share of CVO (`placental_share`) | % | 38 | 30–45 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Kiserud T et al](https://doi.org/10.1002/uog.2832); [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859) | [H] Term 25 x 1.57: Kiserud 2006 one third of CVO through most of the second half, one fifth after 32 wk (33/21). Kiserud's absolute ~33 % is the cross-check. Author's choice 38. |
 | Umbilical vein flow (`uv_flow`) | mL/kg/min | 170 | 130–210 | A/B | [Kiserud T et al](https://doi.org/10.1002/uog.2832); [Acharya G et al](https://doi.org/10.1002/pd.1091) | [I] 38 % x 450. Acharya 2005 (longitudinal): UV flow per kg falls toward term. |
 | SVC flow, share of CVO (`svc_share`) | % | 30 | 20–40 | C | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Sun L et al](https://doi.org/10.1161/CIRCULATIONAHA.114.013051); [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859) | [H] As term (ratio 1.0, no within-study series): fetal MRI exists only after 30 wk. |
-| Descending aorta flow, share of CVO (`dao_share`) | % | 68 | 55–78 | C | [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859) | [D] Lower-body share as at term (55 - 25 = 30 %) + placenta 38 %; includes the umbilical arteries. |
+| Descending aorta flow, share of CVO (`dao_share`) | % | 54 | 45–63 | C | [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859); [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662) | [I] Identity (revised 2026-12-01): CVO - lungs 13 - upper body (SVC) 30 - coronary ~3. Was 'lower body 30 + placenta 38' = 68, which forgot that the lung flow never reaches the aorta. Includes the umbilical arteries; Prsa 2014 term MRI: about half of CVO. |
 | Cerebral blood flow (`cbf`) | mL/kg/min | 100 | 75–125 | C | [Sun L et al](https://doi.org/10.1161/CIRCULATIONAHA.114.013051) | [D] ~75 % of SVC flow (0.75 x 0.30 x 450), as at term. |
 | Ductus venosus shunt fraction of UV flow (`dv_share`) | % | 30 |  | B | [Kiserud T et al](https://doi.org/10.1002/uog.2784) | [A] Reference only: DV shunting is higher at mid-gestation and falls toward 28-32 wk. |
 
@@ -6848,6 +6848,479 @@ human fetus.
 - `vanzadelhoff2023`: van Zadelhoff AC et al. Age-dependent changes in arterial blood pressure in neonates during the first week of life: reference values and development of a model. Br J Anaesth 2023;130:585-94. DOI [10.1016/j.bja.2023.01.024](https://doi.org/10.1016/j.bja.2023.01.024), PMID 36858885
 - `vo2review`: Human fetal VO2 estimates as quoted in Cetin I et al., 'The hypoxic fetus as a patient: adaptations to the intrauterine environment' (Univ. Milan): Bonds 1986 calorimetry 6.8 mL/min/kg; Acharya & Sitras umbilical uptake 0.29 mmol/min/kg; Radaelli 0.24 mmol/min/kg; fetal lamb (Philipps) 8.1 mL/min/kg
 - `wassink2014`: Wassink G et al. Does maturity affect cephalic perfusion and T/QRS ratio during prolonged umbilical cord occlusion in fetal sheep? Obstet Gynecol Int 2014:314159 (ovine). DOI [10.1155/2014/314159](https://doi.org/10.1155/2014/314159), PMID 24693290
+- `zhang2016`: Zhang J et al. Evaluation of right ventricular function in fetal hypoplastic left heart syndrome using STIC (151 normal controls, mean 30.2 wk). Cardiovasc Ultrasound 2016;14:12. DOI [10.1186/s12947-016-0056-5](https://doi.org/10.1186/s12947-016-0056-5), PMID 27066831
+
+```
+
+### FILE: explain-engine/docs/Fetus30wkReference.md
+
+```markdown
+# Fetus at 30 weeks: reference values
+
+Reference values for validating `fetus_30wk`: a healthy human fetus **in utero at 30+0 weeks, 1.35 kg**, appropriate for
+gestational age, singleton, not in labour, the mother at rest. Compiled 2026-12-01 with the author, one group at a time, on the
+same route as [Fetus24wkReference](./Fetus24wkReference.md).
+
+The machine-readable version is [`scripts/reference/fetus_30wk.json`](../scripts/reference/fetus_30wk.json), built (with this
+page) by `scripts/reference/_build_fetus_reference.py` and read by
+`scripts/probe_term_reference.mjs fetus_30wk --ref scripts/reference/fetus_30wk.json`. Per-kg values use 1.35 kg.
+How the fetal scenarios are built: [fetal_circulation](./fetal_circulation.md).
+
+## Rule: the hybrid route
+
+Each target records its route in the notes:
+
+- **H (hybrid):** the term-fetus value (the author-agreed `fetus_term` reference of 2026-10-19) × the change between 30 and
+  40 weeks measured **within one study** (the derived-scenario rule of [TermTransitionReference](./TermTransitionReference.md)).
+  The cordocentesis gases come from Siggaard-Andersen's synthesis, whose Table 1 lists week 30 and week 40 (the term anchors are
+  its week-40 column) — at 30 weeks the hybrid route returns its week-30 values directly.
+- **A (absolute):** a 30-week value where no study covers both ages, or where the term anchor came from the same study.
+- **I (identity):** fixed by the model's flow balance: LV output = foramen + lungs, duct = RV output − lungs, umbilical
+  flow = placental share × combined output.
+- **D (derived):** computed from other targets (stroke volumes, ventricular volumes, saturations by mixing or by Fick).
+
+Sheep data are allowed where no human value exists (grade "C ovine"): no arterial pressure has ever been measured in a
+human fetus.
+
+## Decisions (author, 2026-12-01)
+
+- **Weight 1.35 kg** (the Fenton 2013 50th centile, estimated from the 10th–90th table; see the weight row).
+- **Base:** built from `term_neonate_72h` (the validated baseline) by the same fetal transform as `fetus_24wk`.
+- **The mother is a fixed blood pool** (`Placenta` → `PL_MAT`) whose composition is the blood leaving the intervillous space of
+  the calibrated `adult_female_pregnant_30wk` (pO2 43, pCO2 36, pH 7.39, SO2 79 %, Hb 11.9 g/dL, P50 26.8). The pool does not respond to the fetus.
+- **Mean arterial pressure 39 mmHg** (term 50 × the lamb ratio 0.78).
+- **Placental share 38 %** of combined output (Kiserud's one third before 32 weeks, the plateau rule of 24 weeks), umbilical flow 170 mL/kg/min.
+- **VO2 5.6 mL/kg/min** (per kg constant with gestation); the umbilical artery target follows from the Fick balance (~70 %).
+- **Reference only:** heart Doppler indices (E/A, Tei index, valve and duct peak velocities), ductus venosus shunting, fetal
+  urine, creatinine, GFR, cystatin C, length, head circumference, placental weight, lung liquid, the placental heat-loss share.
+  No fetal breathing movements.
+
+## Fetal features and how the model represents them
+
+As at 24 weeks ([Fetus24wkReference](./Fetus24wkReference.md#fetal-features-and-how-the-model-represents-them)): duct and
+foramen right-to-left with only IVC blood crossing, split right atrium, intrapulmonary shunts closed, lungs without air, amniotic
+environment with all heat leaving through the skin (the placenta carries no heat), no ductus venosus.
+
+## Known tensions
+
+- **Umbilical artery: Fick against Siggaard-Andersen.** Siggaard's week-30 umbilical artery is 64 % (veno-arterial O2 difference 1.8 mmol/L);
+  with VO2 5.6 and umbilical flow 170 mL/kg/min the Fick balance closes at ~70 %. The Fick value is the target (as at 24 weeks); Siggaard's lies
+  inside the range.
+- **P50.** The SO2 targets are computed at P50 18.6 (term 20 × Siggaard's within-study ratio), not at Siggaard's own 20.3, so the umbilical
+  vein reads 88 % at his pO2 of 40 (his table: 85 %).
+- **Placental share.** Kiserud's fraction steps from one third to one fifth at 32 weeks; 30 weeks sits just before the step.
+
+
+## Haemodynamics
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Heart rate (CTG baseline) (`hr`) | bpm | 142 | 130–155 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Amorim-Costa C et al](https://doi.org/10.1016/j.ejogrb.2016.01.036) | [H] Term 136 + the within-study fall: Amorim-Costa 2016 (9701 CTGs) baseline falls 9 bpm from 24 to 40 wk; 30 wk interpolated linearly on that fall (the abstract gives the total only). |
+| Mean arterial pressure (`map`) | mmHg | 39 | 33–45 | C ovine | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Rudolph AM | [H] Term 50 x 0.78: fetal lamb MAP rises linearly from 25-30 mmHg at ~60 d to 55-60 near term (Rudolph ch. 1); 30/40 = 0.75 of gestation = lamb ~110 d -> 45.1/57.5. The same route as 24 wk. No human fetal arterial pressure exists. |
+| Systolic arterial pressure (`sbp`) | mmHg | 49 |  | C ovine | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Rudolph AM | [H] MAP 39 + 2/3 of PP 16. |
+| Diastolic arterial pressure (`dbp`) | mmHg | 34 |  | C ovine | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Rudolph AM | [H] MAP 39 - PP 16 / 3. |
+| Pulse pressure (`pp`) | mmHg | 16 |  | C ovine | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Rudolph AM | [H] Term 20 x 0.78 (same lamb ratio as MAP). |
+| PA minus aorta, mean pressure (`pa_ao`) | mmHg | 0 | 0–2 | B | [Johnson P, Maxwell DJ, Tynan MJ, Allan LD](https://doi.org/10.1136/heart.84.1.59); Rudolph AM | [A] Wide-open duct: no LV-RV pressure difference in direct human measurements 16-29 wk (Johnson 2000); aorta = PA in fetal lambs from ~60 d to near term (Rudolph). |
+| Atrial (central venous) pressure (`cvp`) | mmHg | 3 | 1–5 | C | [Johnson P, Maxwell DJ, Tynan MJ, Allan LD](https://doi.org/10.1136/heart.84.1.59); Rudolph AM | [A] As 24 wk: Johnson 2000 atrial pressures equal and constant 16-29 wk; fetal lamb RA 2-3, LA 1-2 lower through gestation (Rudolph). Relative to amniotic pressure. |
+
+## Heart
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| LV stroke volume (`lv_sv`) | mL/kg | 1.3 | 1.04–1.56 | C | [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662) | [D] CVO 450 x LV 41 % / HR 142. |
+| RV stroke volume (`rv_sv`) | mL/kg | 1.84 | 1.47–2.21 | C | [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662) | [D] CVO 450 x RV 58 % / HR 142. |
+| LV ejection fraction (`lv_ef`) | % | 70 | 60–78 | C | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Hamill N et al](https://doi.org/10.1016/j.ajog.2011.02.028); [Simioni C et al](https://doi.org/10.5935/1678-9741.20120058); [Esh-Broder E et al](https://doi.org/10.1002/uog.1059) | [H] As term (ratio 1.0): 4D-echo shows no clear GA trend; method-dependent and the LV/RV order differs between studies. |
+| RV ejection fraction (`rv_ef`) | % | 62 | 55–70 | C | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Zhang J et al](https://doi.org/10.1186/s12947-016-0056-5); [Hamill N et al](https://doi.org/10.1016/j.ajog.2011.02.028) | [H] As term (ratio 1.0). Zhang 2016 controls at a mean of 30.2 wk. |
+| LV end-diastolic volume (`lv_edv`) | mL/kg | 1.86 | 1.39–2.32 | C | [Hamill N et al](https://doi.org/10.1016/j.ajog.2011.02.028) | [D] LV SV / EF 0.70 (+/-25 %). |
+| LV end-systolic volume (`lv_esv`) | mL/kg | 0.56 | 0.42–0.7 | C | [Hamill N et al](https://doi.org/10.1016/j.ajog.2011.02.028) | [D] EDV - SV (+/-25 %). |
+| RV end-diastolic volume (`rv_edv`) | mL/kg | 2.97 | 2.23–3.71 | C | [Zhang J et al](https://doi.org/10.1186/s12947-016-0056-5) | [D] RV SV / EF 0.62 (+/-25 %). |
+| RV end-systolic volume (`rv_esv`) | mL/kg | 1.13 | 0.85–1.41 | C | [Zhang J et al](https://doi.org/10.1186/s12947-016-0056-5) | [D] EDV - SV (+/-25 %). |
+| TAPSE (`rv_tapse`) | mm | 6.1 | 4.5–7.7 | B | [Messing B et al](https://doi.org/10.1002/uog.12375) | [A] Messing 2013: 3.6 mm at 21 wk + 0.28 mm/wk (the term anchor 8.7 is from the same study). |
+| Mitral E/A ratio (`mv_ea`) | - |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+| Tricuspid E/A ratio (`tv_ea`) | - |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+| LV myocardial performance (Tei) index (`lv_mpi`) | - |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+| Aortic valve peak velocity (`av_vpeak`) | m/s |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+| Pulmonary valve peak velocity (`pv_vpeak`) | m/s |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+
+## Flows and their distribution
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Combined ventricular output (`cvo`) | mL/kg/min | 450 | 350–550 | A/B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662); [Kiserud T et al](https://doi.org/10.1002/uog.2832) | [H] Term 450 x 1.0: CVO per kg flat with GA (Mielke 2001 425, 13-41 wk; Kiserud 2006 400, 18-41 wk). |
+| RV share of combined output (`rv_share`) | % | 58 | 55–62 | A | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662); [Rasanen J et al](https://doi.org/10.1161/01.cir.94.5.1068) | [H] Term 58 x 1.0: RV/LV 1.42, not GA-dependent (Mielke 2001). |
+| Pulmonary blood flow, share of CVO (`lung_share`) | % | 18 | 11–25 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Rasanen J et al](https://doi.org/10.1161/01.cir.94.5.1068); [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662) | [H] Term 18 x 1.0: Rasanen 1996 lungs 13 % at 20 wk -> 25 % at 30 wk and unchanged after 30 wk, so the within-study ratio to term is 1. The range spans Mielke 11 % (all GA) to Rasanen 25 %. |
+| Foramen ovale flow (R->L), share of CVO (`fo_share`) | % | 24 | 18–30 | B | [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662); [Rasanen J et al](https://doi.org/10.1161/01.cir.94.5.1068) | [I] Identity LV 42 - lungs 18. Rasanen: foramen 18 % after 30 wk (with lungs 25 %) sets the lower edge; Mielke 33 %. |
+| Ductus arteriosus flow (PA->Ao), share of CVO (`da_share`) | % | 40 | 34–46 | B | [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662); [Rasanen J et al](https://doi.org/10.1161/01.cir.94.5.1068) | [I] Identity RV 58 - lungs 18; Mielke 46 %, Rasanen: DA share unchanged with GA. |
+| Placental (umbilical) share of CVO (`placental_share`) | % | 38 | 30–45 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Kiserud T et al](https://doi.org/10.1002/uog.2832); [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859) | [H] Term 25 x 1.57: Kiserud 2006 one third of CVO through most of the second half (before 32 wk), one fifth after 32 wk (33/21): the plateau rule of 24 wk (author's choice 2026-12-01). |
+| Umbilical vein flow (`uv_flow`) | mL/kg/min | 170 | 130–210 | A/B | [Kiserud T et al](https://doi.org/10.1002/uog.2832); [Acharya G et al](https://doi.org/10.1002/pd.1091) | [I] 38 % x 450. Acharya 2005 (longitudinal): UV flow per kg falls toward term. |
+| SVC flow, share of CVO (`svc_share`) | % | 30 | 20–40 | C | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Sun L et al](https://doi.org/10.1161/CIRCULATIONAHA.114.013051); [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859) | [H] As term (ratio 1.0, no within-study series): fetal MRI exists only after 30 wk. |
+| Descending aorta flow, share of CVO (`dao_share`) | % | 49 | 40–58 | C | [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859); [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662) | [I] Identity (author 2026-12-01): CVO - lungs 18 - upper body (SVC) 30 - coronary ~3. Includes the umbilical arteries; Prsa 2014 term MRI: about half of CVO. |
+| Cerebral blood flow (`cbf`) | mL/kg/min | 100 | 75–125 | C | [Sun L et al](https://doi.org/10.1161/CIRCULATIONAHA.114.013051) | [D] ~75 % of SVC flow (0.75 x 0.30 x 450), as at term. |
+| Ductus venosus shunt fraction of UV flow (`dv_share`) | % |  |  | B | [Kiserud T et al](https://doi.org/10.1002/uog.2784) | [A] Reference only: DV shunting is higher at mid-gestation and falls after 28-32 wk; value not sourced. |
+
+## Shunts
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Duct flow PA->Ao, share of the duct's flow volume (`da_rtl`) | % | 100 | 95–100 | B | Rudolph AM; [Mielke G, Benda N](https://doi.org/10.1046/j.1469-0705.2000.00082.x) | [A] Fetal duct: right-to-left (PA -> descending aorta) through the whole cycle, measured by volume. |
+| Foramen flow R->L, share of the foramen's flow volume (`fo_rtl`) | % | 100 | 95–100 | B | Rudolph AM | [A] Fetal foramen: right-to-left only; the flap (septum primum) closes against the septum secundum when LA pressure rises (Rudolph ch. 1). Measured by volume: left-to-right < 5 % of the foramen volume. |
+| Aortic isthmus: forward flow through systole (`isthmus_forward`) | - |  |  | B | [Chabaneix J et al](https://doi.org/10.1002/uog.13345) | [A] Reference only (qualitative): from ~28 wk the end-systolic reversal from RV dominance appears in the isthmus (isthmic systolic index ~0 at 30-31 wk, Chabaneix 2014). |
+| Duct peak systolic velocity (`pda_v_peak`) | m/s |  |  | - | [Mielke G, Benda N](https://doi.org/10.1046/j.1469-0705.2000.00082.x) | [A] Reference only: Mielke & Benda 2000 has GA tables (not in the abstract); value still to be added. |
+| Ductus arteriosus diameter (anatomy) (`pda_diam`) | mm | 3 | 2.6–3.5 | B | Szpinda M, ductus arteriosus morphometry regression (diameter 0 | [A] Reference only: Szpinda 0.2072 + 0.0935 x 30. In the model the duct size is the lever for PA = Ao. |
+| Foramen ovale diameter (`fo_diam`) | mm |  |  | C | [Phillipos EZ et al](https://doi.org/10.1016/s0894-7317(14)80396-9) | [A] Reference only: grows linearly with GA (numbers not in the abstract). |
+
+## Gases and saturations
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Umbilical vein pO2 (`uv_po2`) | mmHg | 40 | 34–46 | B | Siggaard-Andersen O, Huch R; [Soothill PW et al](https://doi.org/10.1159/000262264); [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9); Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [H] 5.30 kPa (39.8 mmHg). Siggaard-Andersen 1995 Table 1, week 30 (cordocentesis synthesis); the term anchors are its week-40 column, so the hybrid route returns the week-30 value. Below the maternal pool (43): near-equilibrium at 30 wk (Siggaard placental venous 40.5). |
+| Umbilical vein SO2 (`uv_so2`) | % | 88 | 82–93 | B | Siggaard-Andersen O, Huch R | [D] From pO2 40 at P50 18.6 (Siggaard's 85.3 is at his P50 20.3; revised with group 5, author 2026-12-01). |
+| Umbilical vein pCO2 (`uv_pco2`) | mmHg | 35.6 | 32–40 | B | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9); Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [H] 4.75 kPa. Siggaard-Andersen 1995 Table 1, week 30 (cordocentesis synthesis); the term anchors are its week-40 column, so the hybrid route returns the week-30 value. = maternal pool 36.0. |
+| Umbilical vein pH (`uv_ph`) | - | 7.4 | 7.36–7.44 | B | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9) | [H] Siggaard-Andersen 1995 Table 1, week 30 (cordocentesis synthesis); the term anchors are its week-40 column, so the hybrid route returns the week-30 value. |
+| Umbilical vein base excess (`uv_be`) | mmol/L | -2.4 | -5–0 | B | Siggaard-Andersen O, Huch R; [Soothill PW et al](https://doi.org/10.1159/000262264) | [A] Siggaard-Andersen Table 1 (-2.4 at week 30, -2.3 at week 40). |
+| Umbilical artery SO2 (`ua_so2`) | % | 70 | 62–78 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9); [Radaelli T et al](https://doi.org/10.3109/14767058.2011.566948) | [H] Fick closure (author's choice 2026-12-01, as at 24 wk): VO2 5.6 mL/kg/min = 0.25 mmol/kg/min over UV flow 170 mL/kg/min at Hb 13.7 g/dL -> UV-UA gap ~17.5 points from UV 88. Siggaard week 30: 64 (his veno-arterial O2 difference of 1.8 mmol/L would need VO2 ~6.9 at this flow). |
+| Umbilical artery pO2 (`ua_po2`) | mmHg | 26.6 | 22–32 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9) | [H] 3.55 kPa. Siggaard-Andersen 1995 Table 1, week 30 (cordocentesis synthesis); the term anchors are its week-40 column, so the hybrid route returns the week-30 value. |
+| Umbilical artery pCO2 (`ua_pco2`) | mmHg | 41 | 37–46 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9) | [H] 5.46 kPa. Siggaard-Andersen 1995 Table 1, week 30 (cordocentesis synthesis); the term anchors are its week-40 column, so the hybrid route returns the week-30 value. |
+| Umbilical artery pH (`ua_ph`) | - | 7.37 | 7.33–7.41 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9) | [H] Siggaard-Andersen 1995 Table 1, week 30 (cordocentesis synthesis); the term anchors are its week-40 column, so the hybrid route returns the week-30 value. |
+| UA minus UV pCO2 (`uv_ua_pco2`) | mmHg | 5.4 | 3–9 | B | Siggaard-Andersen O, Huch R | [A] Siggaard-Andersen: ~5 mmHg at every GA. |
+| Ascending aorta (pre-ductal) SO2 (`aa_so2`) | % | 74 | 66–82 | C | Rudolph AM; Siggaard-Andersen O, Huch R | [D] Umbilical artery + 4: pre-ductal above post-ductal (the duct carries SVC-rich RV blood); fetal lamb AA 65 against DAo ~60 (Rudolph). |
+| SVC SO2 (`svc_so2`) | % | 61 | 53–68 | C | Rudolph AM; Siggaard-Andersen O, Huch R; [Sun L et al](https://doi.org/10.1161/CIRCULATIONAHA.114.013051) | [D] Fick, as at 24 wk: head and arms take ~65 % of VO2 5.6 (Sun 2015) from an SVC flow of ~30 % of CVO 450 at Hb 13.7 -> AA - SVC ~13. |
+| Thoracic IVC SO2 (`ivc_so2`) | % | 76 | 68–84 | C | Rudolph AM | [D] Mix of umbilical vein (38 % of CVO, 88 %) and lower-body venous return (30 %, ~60 %). |
+| Descending aorta SO2 (`dao_so2`) | % | 70 | 62–78 | B/C | Siggaard-Andersen O, Huch R | [D] = umbilical artery. |
+| Hb-O2 P50 (standard) (`p50`) | mmHg | 18.6 | 17.6–19.6 | B | Siggaard-Andersen O, Huch R; [De Halleux V et al](https://doi.org/10.1053/sper.2002.37313) | [H] Term 20 x Siggaard ratio 2.7/2.9 kPa (week 30/40); continues from 18.5 at 25 wk (De Halleux 2002). |
+
+## Maternal pool (model inputs, not targets)
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Maternal pool pO2 (`mat_po2`) | mmHg | 43.1 |  | C | Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_30wk (a venous equilibrator: the umbilical vein approaches it). Intervillous outflow (maternal artery 101 / 31.5 / 7.44 for pO2 / pCO2 / pH). |
+| Maternal pool pCO2 (`mat_pco2`) | mmHg | 36 |  | C | Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_30wk (a venous equilibrator: the umbilical vein approaches it).  |
+| Maternal pool pH (`mat_ph`) | - | 7.39 |  | C | Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_30wk (a venous equilibrator: the umbilical vein approaches it).  |
+| Maternal pool SO2 (`mat_so2`) | % | 78.7 |  | C | Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_30wk (a venous equilibrator: the umbilical vein approaches it).  |
+| Maternal pool O2 content (Placenta.mat_to2) (`mat_to2`) | mmol/L | 5.72 |  | C | Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_30wk (a venous equilibrator: the umbilical vein approaches it). Model input. |
+| Maternal pool CO2 content (Placenta.mat_tco2) (`mat_tco2`) | mmol/L | 23.29 |  | C | Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_30wk (a venous equilibrator: the umbilical vein approaches it). Model input. |
+| Maternal Hb (`mat_hb`) | g/dL | 11.9 |  | C | Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_30wk (a venous equilibrator: the umbilical vein approaches it). PL_MAT haemoglobin 7.36 mmol/L. |
+| Maternal P50 (`mat_p50`) | mmHg | 26.8 |  | C | Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_30wk (a venous equilibrator: the umbilical vein approaches it). PL_MAT P50. |
+
+## Blood
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Hemoglobin (`hb`) | g/dL | 13.7 | 11.7–15.7 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Siggaard-Andersen O, Huch R; Nicolaides KH et al | [H] Term 15 x Siggaard ratio 8.4/9.2 mmol/L (week 30/40); Nicolaides 1988 ~13.6 at 30 wk. |
+| Hematocrit (`hct`) | % | 41 | 35–47 | C | Nicolaides KH et al | [D] Hb / MCHC ~33.5. |
+| Fetal haemoglobin fraction (`hbf`) | % | 93 | 88–97 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Siggaard-Andersen O, Huch R | [H] Term 80 x Siggaard ratio 0.93/0.80 (week 30/40). |
+| Fetoplacental blood volume (`bv_fetoplacental`) | mL/kg | 114 | 95–135 | C | [MacGregor SN et al](https://doi.org/10.1016/0002-9378(88)90581-9); Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3 | [D] Between 24 wk (120) and the term anchor (105): per kg falls with GA (MacGregor 1988; the abstract gives only the mean 94). |
+| Fetal body blood volume (`bv_body`) | mL/kg | 83 |  | C | [MacGregor SN et al](https://doi.org/10.1016/0002-9378(88)90581-9) | [D] 73 % of 114. |
+| Placental share of fetoplacental blood (`bv_placental_fraction`) | % | 27 | 20–35 | C | [MacGregor SN et al](https://doi.org/10.1016/0002-9378(88)90581-9); Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3 | [D] Between 24 wk (30) and the term anchor (22). |
+
+## Metabolism and temperature
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Oxygen consumption (umbilical uptake) (`vo2`) | mL/kg/min | 5.6 | 4.5–7 | B/C | [Radaelli T et al](https://doi.org/10.3109/14767058.2011.566948); [Carter AM](https://doi.org/10.1002/cphy.c140073); Human fetal VO2 estimates as quoted in Cetin I et al | [H] Human term umbilical uptake 0.25 +/- 0.12 mmol/kg/min (Radaelli 2012) x 1.0: per kg constant with fetal mass/GA (Carter 2015). The VO2 of the Fick closures (UA, SVC). |
+| Respiratory quotient (`rq`) | - | 0.95 | 0.85–1 | C ovine | Human fetal VO2 estimates as quoted in Cetin I et al | [A] Fetal lamb: glucose + lactate + amino-acid oxidation. |
+| Plasma glucose (UV) (`glucose`) | mmol/L | 4.1 | 3.5–4.7 | B/C | [Marconi AM et al](https://doi.org/10.1016/0029-7844(96)00048-8); [Economides DL, Nicolaides KH](https://doi.org/10.1016/0002-9378(89)90453-5); Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [H] Mother 4.8 - gradient ~0.7: Marconi 1996, fetal glucose falls and the maternal-fetal gradient rises with GA (0.5 at 24 wk, ~1.0 at term), interpolated. |
+| Lactate (`lactate`) | mmol/L | 1 | 0.6–1.6 | C | [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9); [Soothill PW et al](https://doi.org/10.1159/000262264) | [A] Stable across GA in AGA fetuses; cord lactate at birth is a labour value. |
+| Core temperature (`temp`) | degC | 37.3 | 37.1–37.6 | B | Asakura H; Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference | [H] Mother (~37.0 in her model) + ~0.4 degC. |
+| Fetal minus maternal temperature (`temp_gradient`) | degC | 0.4 | 0.3–0.6 | B | Asakura H | [A] Human ~0.3-0.5, ovine ~0.5. MODEL LIMITATION: the placenta carries no heat (PL_MAT is fixed composition), so all heat leaves through the skin. |
+| Heat loss via the placenta (`heat_placenta`) | % of total | 85 |  | C ovine | Asakura H | [A] Reference only: ~85 % via umbilical blood, ~15 % via skin to amniotic fluid (lamb). |
+
+## Kidneys
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Fetal urine production (`urine`) | mL/kg/h | 15 | 9–22 | B | [Touboul C et al](https://doi.org/10.1016/j.ajog.2007.12.012); [Rabinowitz R et al](https://doi.org/10.1016/0002-9378(89)90679-0) | [A] Reference only. Touboul 2008 22.2 mL/h at 30 wk = 16.4 mL/kg/h; Rabinowitz 1989 about half of Touboul near term (5 -> 51 mL/h, 20-40 wk). |
+| Plasma creatinine (`creatinine`) | umol/L | 45 | 35–60 | C | Moniz CF et al | [A] Reference only: equilibrates with the mother across the placenta. |
+| GFR (`gfr`) | mL/min/1.73m2 |  |  | - |  | [A] Reference only: not measurable in the fetus. |
+| Cystatin C (`cystatin_c`) | mg/L | 1.66 | 1.26–2.06 | B | [Bökenkamp A et al](https://doi.org/10.1067/mob.2001.115283) | [A] Reference only; GA-independent, does not cross the placenta. |
+
+## Body
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Weight (`weight`) | kg | 1.35 |  | B | [Fenton TR, Kim JH](https://doi.org/10.1186/1471-2431-13-59); Fenton TR | [A] Author's choice 2026-12-01: the Fenton 2013 50th centile estimated from the 10th-90th table (geometric mean of the 10th and 90th, girls and boys averaged, corrected by the factor that gives the published 651 g at 24 wk): ~1.33 kg (10th-90th girls 977-1772 g, boys 1044-1846 g). |
+| Crown-heel length (`length`) | cm |  |  | B | [Fenton TR, Kim JH](https://doi.org/10.1186/1471-2431-13-59) | [A] Reference only: the exact Fenton 50th was not available (only the 3rd/10th/90th weight table). |
+| Head circumference (`head_circ`) | cm |  |  | B | [Fenton TR, Kim JH](https://doi.org/10.1186/1471-2431-13-59) | [A] Reference only: the exact Fenton 50th was not available. |
+| Placental weight (`placenta_weight`) | g | 290 |  | C | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3 | [D] Placenta:fetus ratio between 0.26 at 24 wk and 0.14 at term (500 g / 3.545 kg). |
+| Lung liquid volume (`lung_liquid`) | mL/kg | 20 |  | C ovine |  | [A] Reference only: the model's alveoli stay gas compartments without exchange or motion; the effect of lung liquid (high PVR) is set by the pulmonary resistance lever. |
+
+## Sources
+
+- `acharya2005`: Acharya G et al. Reference ranges for umbilical vein blood flow in the second half of pregnancy based on longitudinal data. Prenat Diagn 2005;25:99-111. DOI [10.1002/pd.1091](https://doi.org/10.1002/pd.1091), PMID 15712315
+- `amorimcosta2016`: Amorim-Costa C et al. Gender-specific reference charts for cardiotocographic parameters throughout normal pregnancy (9701 fetuses). Eur J Obstet Gynecol Reprod Biol 2016;199:102-7. DOI [10.1016/j.ejogrb.2016.01.036](https://doi.org/10.1016/j.ejogrb.2016.01.036), PMID 26921476
+- `asakura2004`: Asakura H. Fetal and neonatal thermoregulation. J Nippon Med Sch 2004;71:360-70
+- `bokenkamp2001`: Bökenkamp A et al. Fetal serum concentrations of cystatin C and beta2-microglobulin as predictors of postnatal kidney function. Am J Obstet Gynecol 2001;185:468-75. DOI [10.1067/mob.2001.115283](https://doi.org/10.1067/mob.2001.115283), PMID 11518911
+- `carter2015`: Carter AM. Placental gas exchange and the oxygen supply to the fetus. Compr Physiol 2015;5:1381-403. DOI [10.1002/cphy.c140073](https://doi.org/10.1002/cphy.c140073), PMID 26140722
+- `chabaneix2014`: Chabaneix J et al. Profiling left and right ventricular proportional output during fetal life with a novel systolic index in the aortic isthmus (260 fetuses, 18-37 wk). Ultrasound Obstet Gynecol 2014;44:176-81. DOI [10.1002/uog.13345](https://doi.org/10.1002/uog.13345), PMID 24585706
+- `dehalleux2002`: De Halleux V et al. The effect of blood transfusion on the hemoglobin oxygen dissociation curve of very early preterm infants during the first week of life (11 infants, 25.1 +/- 1 wk). Semin Perinatol 2002;26:411-5. DOI [10.1053/sper.2002.37313](https://doi.org/10.1053/sper.2002.37313), PMID 12537312
+- `economides1989`: Economides DL, Nicolaides KH. Blood glucose and oxygen tension levels in small-for-gestational-age fetuses. Am J Obstet Gynecol 1989;160:385-9. DOI [10.1016/0002-9378(89)90453-5](https://doi.org/10.1016/0002-9378(89)90453-5), PMID 2916623
+- `eshbroder2004`: Esh-Broder E et al. Free-hand 3D echocardiography in the evaluation of fetal cardiac ejection fraction. Ultrasound Obstet Gynecol 2004;23:546-51. DOI [10.1002/uog.1059](https://doi.org/10.1002/uog.1059), PMID 15170793
+- `fenton2013`: Fenton TR, Kim JH. A systematic review and meta-analysis to revise the Fenton growth chart for preterm infants. BMC Pediatr 2013;13:59. DOI [10.1186/1471-2431-13-59](https://doi.org/10.1186/1471-2431-13-59), PMID 23601190
+- `fentontable`: Fenton TR. Table for the assignment of size for gestational age at birth (3rd, 10th and 90th centiles by week, girls and boys, from the 2013 Fenton preterm growth chart), University of Calgary (TableForTheAssignmentOfSizeForGestationalAgeAtBirth_v3a)
+- `fetus_term`: Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3.545 kg), 2026-10-19 (scripts/reference/term_fetus.json at git 9386764, removed 2026-10-25)
+- `hamill2011`: Hamill N et al. Fetal cardiac ventricular volume, cardiac output, and ejection fraction determined with 4D ultrasound (STIC/VOCAL). Am J Obstet Gynecol 2011;205:76.e1-10. DOI [10.1016/j.ajog.2011.02.028](https://doi.org/10.1016/j.ajog.2011.02.028), PMID 21531373
+- `johnson2000`: Johnson P, Maxwell DJ, Tynan MJ, Allan LD. Intracardiac pressures in the human fetus (39 fetuses, 16-29 wk). Heart 2000;84:59-63. DOI [10.1136/heart.84.1.59](https://doi.org/10.1136/heart.84.1.59), PMID 10862590
+- `kiserud2006`: Kiserud T et al. Fetal cardiac output, distribution to the placenta and impact of placental compromise. Ultrasound Obstet Gynecol 2006;28:126-36. DOI [10.1002/uog.2832](https://doi.org/10.1002/uog.2832), PMID 16826560
+- `kiserud2006dv`: Kiserud T et al. Ductus venosus shunting in growth-restricted fetuses and the effect of umbilical circulatory compromise. Ultrasound Obstet Gynecol 2006;28:143-9. DOI [10.1002/uog.2784](https://doi.org/10.1002/uog.2784), PMID 16770753
+- `macgregor1988`: MacGregor SN et al. Prediction of fetoplacental blood volume in isoimmunized pregnancy. Am J Obstet Gynecol 1988;159:1493-7. DOI [10.1016/0002-9378(88)90581-9](https://doi.org/10.1016/0002-9378(88)90581-9), PMID 3207128
+- `marconi1996`: Marconi AM et al. The impact of gestational age and fetal growth on the maternal-fetal glucose concentration difference. Obstet Gynecol 1996;87:937-42. DOI [10.1016/0029-7844(96)00048-8](https://doi.org/10.1016/0029-7844(96)00048-8), PMID 8649702
+- `messing2013`: Messing B et al. Fetal tricuspid annular plane systolic excursion (f-TAPSE). Ultrasound Obstet Gynecol 2013;42:182-8. DOI [10.1002/uog.12375](https://doi.org/10.1002/uog.12375), PMID 23288668
+- `mielke2000`: Mielke G, Benda N. Blood flow velocity waveforms of the fetal pulmonary artery and the ductus arteriosus: reference ranges from 13 weeks to term. Ultrasound Obstet Gynecol 2000;15:213-8. DOI [10.1046/j.1469-0705.2000.00082.x](https://doi.org/10.1046/j.1469-0705.2000.00082.x), PMID 10846777
+- `mielke2001`: Mielke G, Benda N. Cardiac output and central distribution of blood flow in the human fetus (222 fetuses, 13-41 wk). Circulation 2001;103:1662-8. DOI [10.1161/01.cir.103.12.1662](https://doi.org/10.1161/01.cir.103.12.1662), PMID 11273994
+- `moniz1985`: Moniz CF et al. Normal reference ranges for biochemical substances relating to renal, hepatic, and bone function in fetal and maternal plasma throughout pregnancy. J Clin Pathol 1985;38:468-72
+- `nicolaides1988`: Nicolaides KH et al. Fetal haemoglobin by gestational age (mean and -2 SD table, 18-34 wk), as reproduced in clinical-trial protocol NCT03842189
+- `nicolaides1989`: Nicolaides KH, Economides DL, Soothill PW. Blood gases, pH, and lactate in appropriate- and small-for-gestational-age fetuses. Am J Obstet Gynecol 1989;161:996-1001. DOI [10.1016/0002-9378(89)90770-9](https://doi.org/10.1016/0002-9378(89)90770-9), PMID 2801852
+- `phillipos1994`: Phillipos EZ et al. The echocardiographic assessment of the human fetal foramen ovale. J Am Soc Echocardiogr 1994;7:257-63. DOI [10.1016/s0894-7317(14)80396-9](https://doi.org/10.1016/s0894-7317(14)80396-9), PMID 8060642
+- `pregnant30`: Maternal side: the calibrated adult_female_pregnant_30wk scenario (docs/PregnancyReference.md), intervillous outflow PL_IVS after a 30 s run
+- `prsa2014`: Prsa M et al. Reference ranges of blood flow in the major vessels of the normal human fetal circulation at term by phase-contrast MRI. Circ Cardiovasc Imaging 2014;7:663-70. DOI [10.1161/CIRCIMAGING.113.001859](https://doi.org/10.1161/CIRCIMAGING.113.001859), PMID 24874055
+- `rabinowitz1989`: Rabinowitz R et al. Measurement of fetal urine production in normal pregnancy by real-time ultrasonography. Am J Obstet Gynecol 1989;161:1264-6. DOI [10.1016/0002-9378(89)90679-0](https://doi.org/10.1016/0002-9378(89)90679-0), PMID 2686448
+- `radaelli2012`: Radaelli T et al. Estimation of fetal oxygen uptake in human term pregnancies (26 term pregnancies, umbilical flow x uv-ua O2 content). J Matern Fetal Neonatal Med 2012;25:174-9. DOI [10.3109/14767058.2011.566948](https://doi.org/10.3109/14767058.2011.566948), PMID 21473676
+- `rasanen1996`: Rasanen J et al. Role of the pulmonary circulation in the distribution of human fetal cardiac output during the second half of pregnancy (63 fetuses). Circulation 1996;94:1068-73. DOI [10.1161/01.cir.94.5.1068](https://doi.org/10.1161/01.cir.94.5.1068), PMID 8790048
+- `rudolph`: Rudolph AM. Congenital Diseases of the Heart: Clinical-Physiological Considerations, 3rd ed. Wiley-Blackwell 2009, ch. 1 (fetal lamb pressures, gases, saturations)
+- `siggaard1995`: Siggaard-Andersen O, Huch R. The oxygen status of fetal blood. Acta Anaesthesiol Scand 1995;39 Suppl 107:129-35 (synthesis of cordocentesis data, weeks 30 and 40; http://www.siggaard-andersen.dk/FetalBlood.pdf)
+- `simioni2012`: Simioni C et al. Fetal cardiac output and ejection fraction by STIC: male vs female fetuses. Rev Bras Cir Cardiovasc 2012;27:275-82. DOI [10.5935/1678-9741.20120058](https://doi.org/10.5935/1678-9741.20120058), PMID 22996979
+- `soothill1986`: Soothill PW et al. Effect of gestational age on fetal and intervillous blood gas and acid-base values in human pregnancy. Fetal Ther 1986;1:168-75. DOI [10.1159/000262264](https://doi.org/10.1159/000262264), PMID 3454532
+- `sun2015`: Sun L et al. Reduced fetal cerebral oxygen consumption is associated with smaller brain size in fetuses with congenital heart disease (30 normal controls at 36 wk). Circulation 2015;131:1313-23. DOI [10.1161/CIRCULATIONAHA.114.013051](https://doi.org/10.1161/CIRCULATIONAHA.114.013051), PMID 25762062
+- `szpinda`: Szpinda M, ductus arteriosus morphometry regression (diameter 0.2072 + 0.0935 x GA mm), as quoted in component_models/Pda.js
+- `touboul2008`: Touboul C et al. Normal fetal urine production rate estimated with 3D ultrasonography (VOCAL). Am J Obstet Gynecol 2008;199:57.e1-5. DOI [10.1016/j.ajog.2007.12.012](https://doi.org/10.1016/j.ajog.2007.12.012), PMID 18295175
+- `vo2review`: Human fetal VO2 estimates as quoted in Cetin I et al., 'The hypoxic fetus as a patient: adaptations to the intrauterine environment' (Univ. Milan): Bonds 1986 calorimetry 6.8 mL/min/kg; Acharya & Sitras umbilical uptake 0.29 mmol/min/kg; Radaelli 0.24 mmol/min/kg; fetal lamb (Philipps) 8.1 mL/min/kg
+- `zhang2016`: Zhang J et al. Evaluation of right ventricular function in fetal hypoplastic left heart syndrome using STIC (151 normal controls, mean 30.2 wk). Cardiovasc Ultrasound 2016;14:12. DOI [10.1186/s12947-016-0056-5](https://doi.org/10.1186/s12947-016-0056-5), PMID 27066831
+
+```
+
+### FILE: explain-engine/docs/Fetus36wkReference.md
+
+```markdown
+# Fetus at 36 weeks: reference values
+
+Reference values for validating `fetus_36wk`: a healthy human fetus **in utero at 36+0 weeks, 2.7 kg**, appropriate for
+gestational age, singleton, not in labour, the mother at rest. Compiled 2026-12-01 with the author, one group at a time, on the
+same route as [Fetus24wkReference](./Fetus24wkReference.md).
+
+The machine-readable version is [`scripts/reference/fetus_36wk.json`](../scripts/reference/fetus_36wk.json), built (with this
+page) by `scripts/reference/_build_fetus_reference.py` and read by
+`scripts/probe_term_reference.mjs fetus_36wk --ref scripts/reference/fetus_36wk.json`. Per-kg values use 2.7 kg.
+How the fetal scenarios are built: [fetal_circulation](./fetal_circulation.md).
+
+## Rule: the hybrid route
+
+Each target records its route in the notes:
+
+- **H (hybrid):** the term-fetus value (the author-agreed `fetus_term` reference of 2026-10-19) × the change between 36 and
+  40 weeks measured **within one study** (the derived-scenario rule of [TermTransitionReference](./TermTransitionReference.md)).
+  The cordocentesis gases come from Siggaard-Andersen's synthesis, whose Table 1 lists week 30 and week 40 (the term anchors are
+  its week-40 column); 36 weeks is interpolated at 0.6 of the way.
+- **A (absolute):** a 36-week value where no study covers both ages, or where the term anchor came from the same study.
+- **I (identity):** fixed by the model's flow balance: LV output = foramen + lungs, duct = RV output − lungs, umbilical
+  flow = placental share × combined output.
+- **D (derived):** computed from other targets (stroke volumes, ventricular volumes, saturations by mixing or by Fick).
+
+Sheep data are allowed where no human value exists (grade "C ovine"): no arterial pressure has ever been measured in a
+human fetus.
+
+## Decisions (author, 2026-12-01)
+
+- **Weight 2.7 kg** (the Fenton 2013 50th centile, estimated from the 10th–90th table; see the weight row).
+- **Base:** built from `term_neonate_72h` (the validated baseline) by the same fetal transform as `fetus_24wk`.
+- **The mother is a fixed blood pool** (`Placenta` → `PL_MAT`) whose composition is the blood leaving the intervillous space of
+  the calibrated `adult_female_pregnant_36wk` (pO2 40, pCO2 37, pH 7.38, SO2 74 %, Hb 12.1 g/dL, P50 26.8). The pool does not respond to the fetus.
+- **Mean arterial pressure 46 mmHg** (term 50 × the lamb ratio 0.92).
+- **Placental share 25 %** of combined output (Kiserud's one fifth after 32 weeks = the term anchor), umbilical flow 113 mL/kg/min.
+- **VO2 5.6 mL/kg/min** (per kg constant with gestation); the umbilical artery target follows from the Fick balance (~58 %).
+- **Reference only:** heart Doppler indices (E/A, Tei index, valve and duct peak velocities), ductus venosus shunting, fetal
+  urine, creatinine, GFR, cystatin C, length, head circumference, placental weight, lung liquid, the placental heat-loss share.
+  No fetal breathing movements.
+
+## Fetal features and how the model represents them
+
+As at 24 weeks ([Fetus24wkReference](./Fetus24wkReference.md#fetal-features-and-how-the-model-represents-them)): duct and
+foramen right-to-left with only IVC blood crossing, split right atrium, intrapulmonary shunts closed, lungs without air, amniotic
+environment with all heat leaving through the skin (the placenta carries no heat), no ductus venosus.
+
+## Known tensions
+
+- **Umbilical artery: Fick against Siggaard-Andersen.** Interpolated Siggaard gives ~56 %; the Fick balance at umbilical flow 113 mL/kg/min closes
+  at ~58 %. The Fick value is the target.
+- **P50.** The SO2 targets are computed at P50 19.4 (term 20 × Siggaard's within-study ratio).
+- **Umbilical artery CO2: Fick against Siggaard-Andersen.** Siggaard keeps the UA-UV pCO2 gap at ~5 mmHg at every age; with the
+  agreed umbilical flow per kg (113, a third below 30 weeks) the CO2 must leave with a wider gap. The UA pCO2, pH and gap are set by
+  CO2 Fick closure (~45 mmHg, 7.33, 7.7), the rule used for the UA SO2; the Siggaard values are quoted in the notes.
+- **Urine.** The reference (20 mL/kg/h, Touboul/Rabinowitz) is above what the 24-week kidney settings give (~12); it is reference only.
+
+
+## Haemodynamics
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Heart rate (CTG baseline) (`hr`) | bpm | 139 | 125–152 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Amorim-Costa C et al](https://doi.org/10.1016/j.ejogrb.2016.01.036) | [H] Term 136 + the within-study fall: Amorim-Costa 2016 (9701 CTGs) baseline falls 9 bpm from 24 to 40 wk; 36 wk interpolated linearly on that fall (the abstract gives the total only). |
+| Mean arterial pressure (`map`) | mmHg | 46 | 40–52 | C ovine | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Rudolph AM | [H] Term 50 x 0.92: fetal lamb MAP rises linearly from 25-30 mmHg at ~60 d to 55-60 near term (Rudolph ch. 1); 36/40 = 0.90 of gestation = lamb ~132 d -> 52.9/57.5. The same route as 24 wk. No human fetal arterial pressure exists. |
+| Systolic arterial pressure (`sbp`) | mmHg | 58 |  | C ovine | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Rudolph AM | [H] MAP 46 + 2/3 of PP 18. |
+| Diastolic arterial pressure (`dbp`) | mmHg | 40 |  | C ovine | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Rudolph AM | [H] MAP 46 - PP 18 / 3. |
+| Pulse pressure (`pp`) | mmHg | 18 |  | C ovine | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Rudolph AM | [H] Term 20 x 0.92 (same lamb ratio as MAP). |
+| PA minus aorta, mean pressure (`pa_ao`) | mmHg | 0 | 0–2 | B | [Johnson P, Maxwell DJ, Tynan MJ, Allan LD](https://doi.org/10.1136/heart.84.1.59); Rudolph AM | [A] Wide-open duct: no LV-RV pressure difference in direct human measurements 16-29 wk (Johnson 2000); aorta = PA in fetal lambs from ~60 d to near term (Rudolph). |
+| Atrial (central venous) pressure (`cvp`) | mmHg | 3 | 1–5 | C | [Johnson P, Maxwell DJ, Tynan MJ, Allan LD](https://doi.org/10.1136/heart.84.1.59); Rudolph AM | [A] As 24 wk: Johnson 2000 atrial pressures equal and constant 16-29 wk; fetal lamb RA 2-3, LA 1-2 lower through gestation (Rudolph). Relative to amniotic pressure. |
+
+## Heart
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| LV stroke volume (`lv_sv`) | mL/kg | 1.33 | 1.06–1.6 | C | [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662) | [D] CVO 450 x LV 41 % / HR 139. |
+| RV stroke volume (`rv_sv`) | mL/kg | 1.88 | 1.5–2.26 | C | [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662) | [D] CVO 450 x RV 58 % / HR 139. |
+| LV ejection fraction (`lv_ef`) | % | 70 | 60–78 | C | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Hamill N et al](https://doi.org/10.1016/j.ajog.2011.02.028); [Simioni C et al](https://doi.org/10.5935/1678-9741.20120058); [Esh-Broder E et al](https://doi.org/10.1002/uog.1059) | [H] As term (ratio 1.0): 4D-echo shows no clear GA trend; method-dependent and the LV/RV order differs between studies. |
+| RV ejection fraction (`rv_ef`) | % | 62 | 55–70 | C | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Zhang J et al](https://doi.org/10.1186/s12947-016-0056-5); [Hamill N et al](https://doi.org/10.1016/j.ajog.2011.02.028) | [H] As term (ratio 1.0). |
+| LV end-diastolic volume (`lv_edv`) | mL/kg | 1.9 | 1.42–2.37 | C | [Hamill N et al](https://doi.org/10.1016/j.ajog.2011.02.028) | [D] LV SV / EF 0.70 (+/-25 %). |
+| LV end-systolic volume (`lv_esv`) | mL/kg | 0.57 | 0.43–0.71 | C | [Hamill N et al](https://doi.org/10.1016/j.ajog.2011.02.028) | [D] EDV - SV (+/-25 %). |
+| RV end-diastolic volume (`rv_edv`) | mL/kg | 3.03 | 2.27–3.79 | C | [Zhang J et al](https://doi.org/10.1186/s12947-016-0056-5) | [D] RV SV / EF 0.62 (+/-25 %). |
+| RV end-systolic volume (`rv_esv`) | mL/kg | 1.15 | 0.86–1.44 | C | [Zhang J et al](https://doi.org/10.1186/s12947-016-0056-5) | [D] EDV - SV (+/-25 %). |
+| TAPSE (`rv_tapse`) | mm | 7.8 | 6–9.6 | B | [Messing B et al](https://doi.org/10.1002/uog.12375) | [A] Messing 2013: 3.6 mm at 21 wk + 0.28 mm/wk (the term anchor 8.7 is from the same study). |
+| Mitral E/A ratio (`mv_ea`) | - |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+| Tricuspid E/A ratio (`tv_ea`) | - |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+| LV myocardial performance (Tei) index (`lv_mpi`) | - |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+| Aortic valve peak velocity (`av_vpeak`) | m/s |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+| Pulmonary valve peak velocity (`pv_vpeak`) | m/s |  |  | - |  | [A] Reference only: value still to be sourced from a fetal GA series; fetal filling is A-wave dominant (E/A < 1). |
+
+## Flows and their distribution
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Combined ventricular output (`cvo`) | mL/kg/min | 450 | 350–550 | A/B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662); [Kiserud T et al](https://doi.org/10.1002/uog.2832) | [H] Term 450 x 1.0: CVO per kg flat with GA (Mielke 2001 425, 13-41 wk; Kiserud 2006 400, 18-41 wk). |
+| RV share of combined output (`rv_share`) | % | 58 | 55–62 | A | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662); [Rasanen J et al](https://doi.org/10.1161/01.cir.94.5.1068) | [H] Term 58 x 1.0: RV/LV 1.42, not GA-dependent (Mielke 2001). |
+| Pulmonary blood flow, share of CVO (`lung_share`) | % | 18 | 11–25 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Rasanen J et al](https://doi.org/10.1161/01.cir.94.5.1068); [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662) | [H] Term 18 x 1.0: Rasanen 1996 lungs 13 % at 20 wk -> 25 % at 30 wk and unchanged after 30 wk, so the within-study ratio to term is 1. The range spans Mielke 11 % (all GA) to Rasanen 25 %. |
+| Foramen ovale flow (R->L), share of CVO (`fo_share`) | % | 24 | 18–30 | B | [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662); [Rasanen J et al](https://doi.org/10.1161/01.cir.94.5.1068) | [I] Identity LV 42 - lungs 18. Rasanen: foramen 18 % after 30 wk (with lungs 25 %) sets the lower edge; Mielke 33 %. |
+| Ductus arteriosus flow (PA->Ao), share of CVO (`da_share`) | % | 40 | 34–46 | B | [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662); [Rasanen J et al](https://doi.org/10.1161/01.cir.94.5.1068) | [I] Identity RV 58 - lungs 18; Mielke 46 %, Rasanen: DA share unchanged with GA. |
+| Placental (umbilical) share of CVO (`placental_share`) | % | 25 | 20–32 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Kiserud T et al](https://doi.org/10.1002/uog.2832); [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859) | [H] Term 25 x 1.0: after 32 wk Kiserud 2006 finds one fifth (21 %), as near term: the plateau rule (author's choice 2026-12-01). |
+| Umbilical vein flow (`uv_flow`) | mL/kg/min | 113 | 85–145 | A/B | [Kiserud T et al](https://doi.org/10.1002/uog.2832); [Acharya G et al](https://doi.org/10.1002/pd.1091) | [I] 25 % x 450. Acharya 2005 (longitudinal): UV flow per kg falls toward term. |
+| SVC flow, share of CVO (`svc_share`) | % | 30 | 20–40 | C | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; [Sun L et al](https://doi.org/10.1161/CIRCULATIONAHA.114.013051); [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859) | [H] As term (ratio 1.0, no within-study series): fetal MRI exists only after 30 wk. |
+| Descending aorta flow, share of CVO (`dao_share`) | % | 49 | 40–58 | C | [Prsa M et al](https://doi.org/10.1161/CIRCIMAGING.113.001859); [Mielke G, Benda N](https://doi.org/10.1161/01.cir.103.12.1662) | [I] Identity (author 2026-12-01): CVO - lungs 18 - upper body (SVC) 30 - coronary ~3. Includes the umbilical arteries; Prsa 2014 term MRI: about half of CVO. |
+| Cerebral blood flow (`cbf`) | mL/kg/min | 100 | 75–125 | C | [Sun L et al](https://doi.org/10.1161/CIRCULATIONAHA.114.013051) | [D] ~75 % of SVC flow (0.75 x 0.30 x 450), as at term. |
+| Ductus venosus shunt fraction of UV flow (`dv_share`) | % |  |  | B | [Kiserud T et al](https://doi.org/10.1002/uog.2784) | [A] Reference only: DV shunting is higher at mid-gestation and falls after 28-32 wk; value not sourced. |
+
+## Shunts
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Duct flow PA->Ao, share of the duct's flow volume (`da_rtl`) | % | 100 | 95–100 | B | Rudolph AM; [Mielke G, Benda N](https://doi.org/10.1046/j.1469-0705.2000.00082.x) | [A] Fetal duct: right-to-left (PA -> descending aorta) through the whole cycle, measured by volume. |
+| Foramen flow R->L, share of the foramen's flow volume (`fo_rtl`) | % | 100 | 95–100 | B | Rudolph AM | [A] Fetal foramen: right-to-left only; the flap (septum primum) closes against the septum secundum when LA pressure rises (Rudolph ch. 1). Measured by volume: left-to-right < 5 % of the foramen volume. |
+| Aortic isthmus: forward flow through systole (`isthmus_forward`) | - |  |  | B | [Chabaneix J et al](https://doi.org/10.1002/uog.13345) | [A] Reference only (qualitative): from ~28 wk the end-systolic reversal from RV dominance appears in the isthmus (isthmic systolic index ~0 at 30-31 wk, Chabaneix 2014). |
+| Duct peak systolic velocity (`pda_v_peak`) | m/s |  |  | - | [Mielke G, Benda N](https://doi.org/10.1046/j.1469-0705.2000.00082.x) | [A] Reference only: Mielke & Benda 2000 has GA tables (not in the abstract); value still to be added. |
+| Ductus arteriosus diameter (anatomy) (`pda_diam`) | mm | 3.6 | 3.1–4 | B | Szpinda M, ductus arteriosus morphometry regression (diameter 0 | [A] Reference only: Szpinda 0.2072 + 0.0935 x 36. In the model the duct size is the lever for PA = Ao. |
+| Foramen ovale diameter (`fo_diam`) | mm |  |  | C | [Phillipos EZ et al](https://doi.org/10.1016/s0894-7317(14)80396-9) | [A] Reference only: grows linearly with GA (numbers not in the abstract). |
+
+## Gases and saturations
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Umbilical vein pO2 (`uv_po2`) | mmHg | 35 | 29–41 | B/C | Siggaard-Andersen O, Huch R; [Soothill PW et al](https://doi.org/10.1159/000262264); [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9); Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [H] 4.64 kPa (34.8 mmHg). Siggaard-Andersen 1995 Table 1, week 30 -> week 40 interpolated at 36 wk (0.6 of the way); the term anchors are its week-40 column. Below the maternal pool (40): the gap opens toward term (Siggaard week 40: UV 31.5 against placental venous 38.9). |
+| Umbilical vein SO2 (`uv_so2`) | % | 83 | 76–89 | B/C | Siggaard-Andersen O, Huch R | [D] From pO2 35 at P50 19.4 (Siggaard interpolated ~78 is at his P50 ~21; revised with group 5, author 2026-12-01). |
+| Umbilical vein pCO2 (`uv_pco2`) | mmHg | 37 | 33–41 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9); Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [H] 4.95 kPa. Siggaard-Andersen 1995 Table 1, week 30 -> week 40 interpolated at 36 wk (0.6 of the way); the term anchors are its week-40 column. Maternal pool 37.3. |
+| Umbilical vein pH (`uv_ph`) | - | 7.39 | 7.35–7.43 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9) | [H] Siggaard-Andersen 1995 Table 1, week 30 -> week 40 interpolated at 36 wk (0.6 of the way); the term anchors are its week-40 column. |
+| Umbilical vein base excess (`uv_be`) | mmol/L | -2.3 | -5–0 | B | Siggaard-Andersen O, Huch R; [Soothill PW et al](https://doi.org/10.1159/000262264) | [A] Siggaard-Andersen Table 1 (-2.4 at week 30, -2.3 at week 40). |
+| Umbilical artery SO2 (`ua_so2`) | % | 58 | 50–66 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9); [Radaelli T et al](https://doi.org/10.3109/14767058.2011.566948) | [H] Fick closure (author's choice 2026-12-01, as at 24 wk): VO2 0.25 mmol/kg/min over UV flow 113 mL/kg/min at Hb 14.5 g/dL -> UV-UA gap ~25 points from UV 83. Siggaard interpolated ~56. |
+| Umbilical artery pO2 (`ua_po2`) | mmHg | 22 | 18–27 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9) | [H] From SO2 58 at P50 19.4 (Siggaard interpolated 3.25 kPa = 24.4). |
+| Umbilical artery pCO2 (`ua_pco2`) | mmHg | 45 | 40–49 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9) | [H] CO2 Fick closure (author 2026-12-01, as for the UA SO2): UV 37 + the UA-UV gap at 36 wk (~7.7). Siggaard interpolated 5.63 kPa (42) keeps his ~5 mmHg gap, which the 36 wk umbilical flow per kg (113, a third below 30 wk) cannot carry. |
+| Umbilical artery pH (`ua_ph`) | - | 7.33 | 7.29–7.37 | B/C | Siggaard-Andersen O, Huch R; [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9) | [H] Follows the CO2 Fick closure (UA pCO2 ~45 at UV pH 7.39); Siggaard interpolated 7.36. |
+| UA minus UV pCO2 (`uv_ua_pco2`) | mmHg | 7.7 | 4–11 | C | Siggaard-Andersen O, Huch R | [D] CO2 Fick closure (author 2026-12-01): the 30 wk gap 5.4 at umbilical flow 164 mL/kg/min scaled to ~115 at 36 wk (5.4 x 164/115). Siggaard-Andersen: ~5 at every GA. |
+| Ascending aorta (pre-ductal) SO2 (`aa_so2`) | % | 62 | 54–70 | C | Rudolph AM; Siggaard-Andersen O, Huch R | [D] Umbilical artery + 4: pre-ductal above post-ductal (the duct carries SVC-rich RV blood); fetal lamb AA 65 against DAo ~60 (Rudolph). |
+| SVC SO2 (`svc_so2`) | % | 51 | 44–58 | C | Rudolph AM; Siggaard-Andersen O, Huch R; [Sun L et al](https://doi.org/10.1161/CIRCULATIONAHA.114.013051) | [D] Fick, as at 24 wk: head and arms take ~65 % of VO2 5.6 (Sun 2015) from an SVC flow of ~30 % of CVO 450 at Hb 14.5 -> AA - SVC ~11. |
+| Thoracic IVC SO2 (`ivc_so2`) | % | 64 | 56–72 | C | Rudolph AM | [D] Mix of umbilical vein (25 % of CVO, 83 %) and lower-body venous return (30 %, ~48 %). |
+| Descending aorta SO2 (`dao_so2`) | % | 58 | 50–66 | B/C | Siggaard-Andersen O, Huch R | [D] = umbilical artery. |
+| Hb-O2 P50 (standard) (`p50`) | mmHg | 19.4 | 18.4–20.4 | B | Siggaard-Andersen O, Huch R; [De Halleux V et al](https://doi.org/10.1053/sper.2002.37313) | [H] Term 20 x Siggaard ratio 2.82/2.9 kPa (36 wk interpolated / week 40); continues from 18.5 at 25 wk (De Halleux 2002). |
+
+## Maternal pool (model inputs, not targets)
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Maternal pool pO2 (`mat_po2`) | mmHg | 39.9 |  | C | Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_36wk (a venous equilibrator: the umbilical vein approaches it). Intervillous outflow (maternal artery 100 / 31.6 / 7.44 for pO2 / pCO2 / pH). |
+| Maternal pool pCO2 (`mat_pco2`) | mmHg | 37.3 |  | C | Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_36wk (a venous equilibrator: the umbilical vein approaches it).  |
+| Maternal pool pH (`mat_ph`) | - | 7.38 |  | C | Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_36wk (a venous equilibrator: the umbilical vein approaches it).  |
+| Maternal pool SO2 (`mat_so2`) | % | 73.9 |  | C | Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_36wk (a venous equilibrator: the umbilical vein approaches it).  |
+| Maternal pool O2 content (Placenta.mat_to2) (`mat_to2`) | mmol/L | 5.47 |  | C | Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_36wk (a venous equilibrator: the umbilical vein approaches it). Model input. |
+| Maternal pool CO2 content (Placenta.mat_tco2) (`mat_tco2`) | mmol/L | 23.55 |  | C | Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_36wk (a venous equilibrator: the umbilical vein approaches it). Model input. |
+| Maternal Hb (`mat_hb`) | g/dL | 12.1 |  | C | Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_36wk (a venous equilibrator: the umbilical vein approaches it). PL_MAT haemoglobin 7.49 mmol/L. |
+| Maternal P50 (`mat_p50`) | mmHg | 26.8 |  | C | Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [A] Input, not a target: the fixed maternal pool is the blood leaving the intervillous space of adult_female_pregnant_36wk (a venous equilibrator: the umbilical vein approaches it). PL_MAT P50. |
+
+## Blood
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Hemoglobin (`hb`) | g/dL | 14.5 | 12.5–16.5 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Siggaard-Andersen O, Huch R; Nicolaides KH et al | [H] Term 15 x Siggaard ratio 8.9/9.2 mmol/L (36 wk interpolated / week 40). |
+| Hematocrit (`hct`) | % | 43 | 37–49 | C | Nicolaides KH et al | [D] Hb / MCHC ~33.5. |
+| Fetal haemoglobin fraction (`hbf`) | % | 85 | 78–92 | B | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3; Siggaard-Andersen O, Huch R | [H] Term 80 x Siggaard ratio 0.85/0.80 (36 wk interpolated / week 40). |
+| Fetoplacental blood volume (`bv_fetoplacental`) | mL/kg | 109 | 90–128 | C | [MacGregor SN et al](https://doi.org/10.1016/0002-9378(88)90581-9); Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3 | [D] Between 24 wk (120) and the term anchor (105): per kg falls with GA (MacGregor 1988; the abstract gives only the mean 94). |
+| Fetal body blood volume (`bv_body`) | mL/kg | 83 |  | C | [MacGregor SN et al](https://doi.org/10.1016/0002-9378(88)90581-9) | [D] 76 % of 109. |
+| Placental share of fetoplacental blood (`bv_placental_fraction`) | % | 24 | 17–31 | C | [MacGregor SN et al](https://doi.org/10.1016/0002-9378(88)90581-9); Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3 | [D] Between 24 wk (30) and the term anchor (22). |
+
+## Metabolism and temperature
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Oxygen consumption (umbilical uptake) (`vo2`) | mL/kg/min | 5.6 | 4.5–7 | B/C | [Radaelli T et al](https://doi.org/10.3109/14767058.2011.566948); [Carter AM](https://doi.org/10.1002/cphy.c140073); Human fetal VO2 estimates as quoted in Cetin I et al | [H] Human term umbilical uptake 0.25 +/- 0.12 mmol/kg/min (Radaelli 2012) x 1.0: per kg constant with fetal mass/GA (Carter 2015). The VO2 of the Fick closures (UA, SVC). |
+| Respiratory quotient (`rq`) | - | 0.95 | 0.85–1 | C ovine | Human fetal VO2 estimates as quoted in Cetin I et al | [A] Fetal lamb: glucose + lactate + amino-acid oxidation. |
+| Plasma glucose (UV) (`glucose`) | mmol/L | 3.9 | 3.3–4.5 | B/C | [Marconi AM et al](https://doi.org/10.1016/0029-7844(96)00048-8); [Economides DL, Nicolaides KH](https://doi.org/10.1016/0002-9378(89)90453-5); Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [H] Mother 4.8 - gradient ~0.9: Marconi 1996, fetal glucose falls and the maternal-fetal gradient rises with GA (0.5 at 24 wk, ~1.0 at term), interpolated. |
+| Lactate (`lactate`) | mmol/L | 1 | 0.6–1.6 | C | [Nicolaides KH, Economides DL, Soothill PW](https://doi.org/10.1016/0002-9378(89)90770-9); [Soothill PW et al](https://doi.org/10.1159/000262264) | [A] Stable across GA in AGA fetuses; cord lactate at birth is a labour value. |
+| Core temperature (`temp`) | degC | 37.3 | 37.1–37.6 | B | Asakura H; Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference | [H] Mother (~37.0 in her model) + ~0.4 degC. |
+| Fetal minus maternal temperature (`temp_gradient`) | degC | 0.4 | 0.3–0.6 | B | Asakura H | [A] Human ~0.3-0.5, ovine ~0.5. MODEL LIMITATION: the placenta carries no heat (PL_MAT is fixed composition), so all heat leaves through the skin. |
+| Heat loss via the placenta (`heat_placenta`) | % of total | 85 |  | C ovine | Asakura H | [A] Reference only: ~85 % via umbilical blood, ~15 % via skin to amniotic fluid (lamb). |
+
+## Kidneys
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Fetal urine production (`urine`) | mL/kg/h | 20 | 12–30 | B | [Touboul C et al](https://doi.org/10.1016/j.ajog.2007.12.012); [Rabinowitz R et al](https://doi.org/10.1016/0002-9378(89)90679-0) | [A] Reference only. Touboul 2008 56.1 mL/h at 35 and 125.1 at 40 wk -> ~70 at 36 wk = 26 mL/kg/h; Rabinowitz 1989 about half of that (5 -> 51 mL/h, 20-40 wk). Term anchor 20 (10-35). |
+| Plasma creatinine (`creatinine`) | umol/L | 45 | 35–60 | C | Moniz CF et al | [A] Reference only: equilibrates with the mother across the placenta. |
+| GFR (`gfr`) | mL/min/1.73m2 |  |  | - |  | [A] Reference only: not measurable in the fetus. |
+| Cystatin C (`cystatin_c`) | mg/L | 1.66 | 1.26–2.06 | B | [Bökenkamp A et al](https://doi.org/10.1067/mob.2001.115283) | [A] Reference only; GA-independent, does not cross the placenta. |
+
+## Body
+
+| Variable | Unit | Reference | Range | Grade | Sources | Notes |
+|---|---|---|---|---|---|---|
+| Weight (`weight`) | kg | 2.7 |  | B | [Fenton TR, Kim JH](https://doi.org/10.1186/1471-2431-13-59); Fenton TR | [A] Author's choice 2026-12-01: the Fenton 2013 50th centile estimated from the 10th-90th table (geometric mean of the 10th and 90th, girls and boys averaged, corrected by the factor that gives the published 651 g at 24 wk): ~2.69 kg (10th-90th girls 2172-3320 g, boys 2268-3417 g). |
+| Crown-heel length (`length`) | cm |  |  | B | [Fenton TR, Kim JH](https://doi.org/10.1186/1471-2431-13-59) | [A] Reference only: the exact Fenton 50th was not available (only the 3rd/10th/90th weight table). |
+| Head circumference (`head_circ`) | cm |  |  | B | [Fenton TR, Kim JH](https://doi.org/10.1186/1471-2431-13-59) | [A] Reference only: the exact Fenton 50th was not available. |
+| Placental weight (`placenta_weight`) | g | 460 |  | C | Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3 | [D] Placenta:fetus ratio between 0.26 at 24 wk and 0.14 at term (500 g / 3.545 kg). |
+| Lung liquid volume (`lung_liquid`) | mL/kg | 20 |  | C ovine |  | [A] Reference only: the model's alveoli stay gas compartments without exchange or motion; the effect of lung liquid (high PVR) is set by the pulmonary resistance lever. |
+
+## Sources
+
+- `acharya2005`: Acharya G et al. Reference ranges for umbilical vein blood flow in the second half of pregnancy based on longitudinal data. Prenat Diagn 2005;25:99-111. DOI [10.1002/pd.1091](https://doi.org/10.1002/pd.1091), PMID 15712315
+- `amorimcosta2016`: Amorim-Costa C et al. Gender-specific reference charts for cardiotocographic parameters throughout normal pregnancy (9701 fetuses). Eur J Obstet Gynecol Reprod Biol 2016;199:102-7. DOI [10.1016/j.ejogrb.2016.01.036](https://doi.org/10.1016/j.ejogrb.2016.01.036), PMID 26921476
+- `asakura2004`: Asakura H. Fetal and neonatal thermoregulation. J Nippon Med Sch 2004;71:360-70
+- `bokenkamp2001`: Bökenkamp A et al. Fetal serum concentrations of cystatin C and beta2-microglobulin as predictors of postnatal kidney function. Am J Obstet Gynecol 2001;185:468-75. DOI [10.1067/mob.2001.115283](https://doi.org/10.1067/mob.2001.115283), PMID 11518911
+- `carter2015`: Carter AM. Placental gas exchange and the oxygen supply to the fetus. Compr Physiol 2015;5:1381-403. DOI [10.1002/cphy.c140073](https://doi.org/10.1002/cphy.c140073), PMID 26140722
+- `chabaneix2014`: Chabaneix J et al. Profiling left and right ventricular proportional output during fetal life with a novel systolic index in the aortic isthmus (260 fetuses, 18-37 wk). Ultrasound Obstet Gynecol 2014;44:176-81. DOI [10.1002/uog.13345](https://doi.org/10.1002/uog.13345), PMID 24585706
+- `dehalleux2002`: De Halleux V et al. The effect of blood transfusion on the hemoglobin oxygen dissociation curve of very early preterm infants during the first week of life (11 infants, 25.1 +/- 1 wk). Semin Perinatol 2002;26:411-5. DOI [10.1053/sper.2002.37313](https://doi.org/10.1053/sper.2002.37313), PMID 12537312
+- `economides1989`: Economides DL, Nicolaides KH. Blood glucose and oxygen tension levels in small-for-gestational-age fetuses. Am J Obstet Gynecol 1989;160:385-9. DOI [10.1016/0002-9378(89)90453-5](https://doi.org/10.1016/0002-9378(89)90453-5), PMID 2916623
+- `eshbroder2004`: Esh-Broder E et al. Free-hand 3D echocardiography in the evaluation of fetal cardiac ejection fraction. Ultrasound Obstet Gynecol 2004;23:546-51. DOI [10.1002/uog.1059](https://doi.org/10.1002/uog.1059), PMID 15170793
+- `fenton2013`: Fenton TR, Kim JH. A systematic review and meta-analysis to revise the Fenton growth chart for preterm infants. BMC Pediatr 2013;13:59. DOI [10.1186/1471-2431-13-59](https://doi.org/10.1186/1471-2431-13-59), PMID 23601190
+- `fentontable`: Fenton TR. Table for the assignment of size for gestational age at birth (3rd, 10th and 90th centiles by week, girls and boys, from the 2013 Fenton preterm growth chart), University of Calgary (TableForTheAssignmentOfSizeForGestationalAgeAtBirth_v3a)
+- `fetus_term`: Term-fetus anchor: the author-agreed fetus_term reference values (40+0 wk, 3.545 kg), 2026-10-19 (scripts/reference/term_fetus.json at git 9386764, removed 2026-10-25)
+- `hamill2011`: Hamill N et al. Fetal cardiac ventricular volume, cardiac output, and ejection fraction determined with 4D ultrasound (STIC/VOCAL). Am J Obstet Gynecol 2011;205:76.e1-10. DOI [10.1016/j.ajog.2011.02.028](https://doi.org/10.1016/j.ajog.2011.02.028), PMID 21531373
+- `johnson2000`: Johnson P, Maxwell DJ, Tynan MJ, Allan LD. Intracardiac pressures in the human fetus (39 fetuses, 16-29 wk). Heart 2000;84:59-63. DOI [10.1136/heart.84.1.59](https://doi.org/10.1136/heart.84.1.59), PMID 10862590
+- `kiserud2006`: Kiserud T et al. Fetal cardiac output, distribution to the placenta and impact of placental compromise. Ultrasound Obstet Gynecol 2006;28:126-36. DOI [10.1002/uog.2832](https://doi.org/10.1002/uog.2832), PMID 16826560
+- `kiserud2006dv`: Kiserud T et al. Ductus venosus shunting in growth-restricted fetuses and the effect of umbilical circulatory compromise. Ultrasound Obstet Gynecol 2006;28:143-9. DOI [10.1002/uog.2784](https://doi.org/10.1002/uog.2784), PMID 16770753
+- `macgregor1988`: MacGregor SN et al. Prediction of fetoplacental blood volume in isoimmunized pregnancy. Am J Obstet Gynecol 1988;159:1493-7. DOI [10.1016/0002-9378(88)90581-9](https://doi.org/10.1016/0002-9378(88)90581-9), PMID 3207128
+- `marconi1996`: Marconi AM et al. The impact of gestational age and fetal growth on the maternal-fetal glucose concentration difference. Obstet Gynecol 1996;87:937-42. DOI [10.1016/0029-7844(96)00048-8](https://doi.org/10.1016/0029-7844(96)00048-8), PMID 8649702
+- `messing2013`: Messing B et al. Fetal tricuspid annular plane systolic excursion (f-TAPSE). Ultrasound Obstet Gynecol 2013;42:182-8. DOI [10.1002/uog.12375](https://doi.org/10.1002/uog.12375), PMID 23288668
+- `mielke2000`: Mielke G, Benda N. Blood flow velocity waveforms of the fetal pulmonary artery and the ductus arteriosus: reference ranges from 13 weeks to term. Ultrasound Obstet Gynecol 2000;15:213-8. DOI [10.1046/j.1469-0705.2000.00082.x](https://doi.org/10.1046/j.1469-0705.2000.00082.x), PMID 10846777
+- `mielke2001`: Mielke G, Benda N. Cardiac output and central distribution of blood flow in the human fetus (222 fetuses, 13-41 wk). Circulation 2001;103:1662-8. DOI [10.1161/01.cir.103.12.1662](https://doi.org/10.1161/01.cir.103.12.1662), PMID 11273994
+- `moniz1985`: Moniz CF et al. Normal reference ranges for biochemical substances relating to renal, hepatic, and bone function in fetal and maternal plasma throughout pregnancy. J Clin Pathol 1985;38:468-72
+- `nicolaides1988`: Nicolaides KH et al. Fetal haemoglobin by gestational age (mean and -2 SD table, 18-34 wk), as reproduced in clinical-trial protocol NCT03842189
+- `nicolaides1989`: Nicolaides KH, Economides DL, Soothill PW. Blood gases, pH, and lactate in appropriate- and small-for-gestational-age fetuses. Am J Obstet Gynecol 1989;161:996-1001. DOI [10.1016/0002-9378(89)90770-9](https://doi.org/10.1016/0002-9378(89)90770-9), PMID 2801852
+- `phillipos1994`: Phillipos EZ et al. The echocardiographic assessment of the human fetal foramen ovale. J Am Soc Echocardiogr 1994;7:257-63. DOI [10.1016/s0894-7317(14)80396-9](https://doi.org/10.1016/s0894-7317(14)80396-9), PMID 8060642
+- `pregnant36`: Maternal side: the calibrated adult_female_pregnant_36wk scenario (docs/PregnancyReference.md), intervillous outflow PL_IVS after a 30 s run
+- `prsa2014`: Prsa M et al. Reference ranges of blood flow in the major vessels of the normal human fetal circulation at term by phase-contrast MRI. Circ Cardiovasc Imaging 2014;7:663-70. DOI [10.1161/CIRCIMAGING.113.001859](https://doi.org/10.1161/CIRCIMAGING.113.001859), PMID 24874055
+- `rabinowitz1989`: Rabinowitz R et al. Measurement of fetal urine production in normal pregnancy by real-time ultrasonography. Am J Obstet Gynecol 1989;161:1264-6. DOI [10.1016/0002-9378(89)90679-0](https://doi.org/10.1016/0002-9378(89)90679-0), PMID 2686448
+- `radaelli2012`: Radaelli T et al. Estimation of fetal oxygen uptake in human term pregnancies (26 term pregnancies, umbilical flow x uv-ua O2 content). J Matern Fetal Neonatal Med 2012;25:174-9. DOI [10.3109/14767058.2011.566948](https://doi.org/10.3109/14767058.2011.566948), PMID 21473676
+- `rasanen1996`: Rasanen J et al. Role of the pulmonary circulation in the distribution of human fetal cardiac output during the second half of pregnancy (63 fetuses). Circulation 1996;94:1068-73. DOI [10.1161/01.cir.94.5.1068](https://doi.org/10.1161/01.cir.94.5.1068), PMID 8790048
+- `rudolph`: Rudolph AM. Congenital Diseases of the Heart: Clinical-Physiological Considerations, 3rd ed. Wiley-Blackwell 2009, ch. 1 (fetal lamb pressures, gases, saturations)
+- `siggaard1995`: Siggaard-Andersen O, Huch R. The oxygen status of fetal blood. Acta Anaesthesiol Scand 1995;39 Suppl 107:129-35 (synthesis of cordocentesis data, weeks 30 and 40; http://www.siggaard-andersen.dk/FetalBlood.pdf)
+- `simioni2012`: Simioni C et al. Fetal cardiac output and ejection fraction by STIC: male vs female fetuses. Rev Bras Cir Cardiovasc 2012;27:275-82. DOI [10.5935/1678-9741.20120058](https://doi.org/10.5935/1678-9741.20120058), PMID 22996979
+- `soothill1986`: Soothill PW et al. Effect of gestational age on fetal and intervillous blood gas and acid-base values in human pregnancy. Fetal Ther 1986;1:168-75. DOI [10.1159/000262264](https://doi.org/10.1159/000262264), PMID 3454532
+- `sun2015`: Sun L et al. Reduced fetal cerebral oxygen consumption is associated with smaller brain size in fetuses with congenital heart disease (30 normal controls at 36 wk). Circulation 2015;131:1313-23. DOI [10.1161/CIRCULATIONAHA.114.013051](https://doi.org/10.1161/CIRCULATIONAHA.114.013051), PMID 25762062
+- `szpinda`: Szpinda M, ductus arteriosus morphometry regression (diameter 0.2072 + 0.0935 x GA mm), as quoted in component_models/Pda.js
+- `touboul2008`: Touboul C et al. Normal fetal urine production rate estimated with 3D ultrasonography (VOCAL). Am J Obstet Gynecol 2008;199:57.e1-5. DOI [10.1016/j.ajog.2007.12.012](https://doi.org/10.1016/j.ajog.2007.12.012), PMID 18295175
+- `vo2review`: Human fetal VO2 estimates as quoted in Cetin I et al., 'The hypoxic fetus as a patient: adaptations to the intrauterine environment' (Univ. Milan): Bonds 1986 calorimetry 6.8 mL/min/kg; Acharya & Sitras umbilical uptake 0.29 mmol/min/kg; Radaelli 0.24 mmol/min/kg; fetal lamb (Philipps) 8.1 mL/min/kg
 - `zhang2016`: Zhang J et al. Evaluation of right ventricular function in fetal hypoplastic left heart syndrome using STIC (151 normal controls, mean 30.2 wk). Cardiovasc Ultrasound 2016;14:12. DOI [10.1186/s12947-016-0056-5](https://doi.org/10.1186/s12947-016-0056-5), PMID 27066831
 
 ```
@@ -8977,6 +9450,8 @@ One instance in every scenario, with autoregulation on. Stored values at rest:
 |---|---|---|---|---|
 | term_neonate_72h | 6.0 | 0.98 | 4.75 | 1.6 |
 | fetus_24wk | 2.8 | 0.833 | 0.72 | 11 (Bowman 5, oncotic 14: [fetal_circulation](./fetal_circulation.md)) |
+| fetus_30wk | 4.7 | 0.833 | 1.6 | 11 (Bowman 5, oncotic 16) |
+| fetus_36wk | 4.4 | 0.833 | 3.1 | 11.5 (Bowman 5, oncotic 18) |
 
 ## References
 
@@ -9119,6 +9594,7 @@ A scenario file is a single JSON document that describes one complete patient/ex
 > | `adult_male` | healthy man, 26 y, 78 kg, 1.80 m | `_make_adult_female.mjs --subject male` | [AdultMaleReference](./AdultMaleReference.md) |
 > | `adult_female_pregnant_24wk`, `_30wk`, `_36wk` | `adult_female` pregnant at 24, 30 and 36 weeks | `_make_adult_female_pregnant.mjs --ga` | [PregnancyReference](./PregnancyReference.md) |
 > | `fetus_24wk` | fetus in utero, 24+0 weeks, 0.65 kg | `_make_fetus.mjs --ga 24` | [Fetus24wkReference](./Fetus24wkReference.md), [fetal_circulation](./fetal_circulation.md) |
+> | `fetus_30wk`, `fetus_36wk` | fetus in utero, 30+0 weeks (1.35 kg) and 36+0 weeks (2.7 kg) | `_make_fetus.mjs --ga 30\|36` | [Fetus30wkReference](./Fetus30wkReference.md), [Fetus36wkReference](./Fetus36wkReference.md), [fetal_circulation](./fetal_circulation.md#30-and-36-weeks) |
 >
 > Consumers generate their own copy from it. In the [explain-ui](https://github.com/explain-labs/explain-ui)
 > web app, `scripts/sync-scenarios.mjs` copies this directory into its `public/model_definitions/`
@@ -10404,7 +10880,8 @@ None of its own. It writes the base `r_for`/`r_back` of its vessels; their own f
 ## Assumptions and limitations
 
 - **No gestational age inside.** The constants in the code are term values (cord 55 cm, umbilical-artery cross-section 0.147 cm²). A fetal build sets the props per gestation (`_ga_tables.mjs`).
-- **Gas exchange runs at full equilibration at the default constants.** At the code defaults fetal capillary blood equilibrates completely with the maternal pool: umbilical-vein pCO2 equals `PL_MAT` pCO2, `mat_to2`/`mat_tco2` are the effective gas setpoints and `dif_o2`/`dif_co2` have little authority. `fetus_24wk` lowers `dif_o2` to 0.0003 so the umbilical vein stays short of the pool, as in the human placenta (UV pO2 42 against 51 mmHg); there `dif_o2` is a real lever.
+- **Gas exchange runs at full equilibration at the default constants.** At the code defaults fetal capillary blood equilibrates completely with the maternal pool: umbilical-vein pCO2 equals `PL_MAT` pCO2, `mat_to2`/`mat_tco2` are the effective gas setpoints and `dif_o2`/`dif_co2` have little authority. `fetus_24wk` lowers `dif_o2` to 0.0003 so the umbilical vein stays short of the pool, as in the human placenta (UV pO2 42 against 51 mmHg); there `dif_o2` is a real lever. `fetus_30wk` (0.00125) and `fetus_36wk` (0.0025) scale it with placental size and leave the
+  narrower third-trimester gap (UV pO₂ 39 against 43, 35.5 against 39.9).
 - **The maternal pool is an infinite reservoir.** `PL_MAT` is `fixed_composition` with adult blood (`P50_0` 26.7). `mat_to2`/`mat_tco2` are contents (mmol/L), not partial pressures; they must be consistent with the pool's haemoglobin and P50.
   - **term_neonate_72h** ships haemoglobin 7.5 mmol/L with 3.825 / 24.29 mmol/L. The code defaults (6.85 / 23) date from a pool with neonatal blood.
   - **`Blood` writes to `PL_MAT` too** (`set_solute`, `set_P50`). Changing a fetal haemoglobin changes the maternal pool as well; `build_patient.mjs` snapshots and restores it.
@@ -10441,6 +10918,8 @@ One instance in every scenario. It owns `PL_UMB_ART`, `PL_FETAL_ART`, `PL_FETAL_
 |---|---|---|---|---|
 | term_neonate_72h | no (clamped) | – | – | – |
 | fetus_24wk | yes | 2016 / 297 / 4469 | 6.32 / 22.75 (`adult_female_pregnant_24wk` intervillous outflow) | 119 mL/kg, 31 % in the placenta |
+| fetus_30wk | yes | 1058 / 156 / 2346 | 5.72 / 23.29 (`adult_female_pregnant_30wk`) | 114 mL/kg, 28 % |
+| fetus_36wk | yes | 1028 / 151 / 2279 | 5.47 / 23.55 (`adult_female_pregnant_36wk`) | 109 mL/kg, 24 % |
 
 ## References
 
@@ -11023,8 +11502,10 @@ Not tied to a single class — physiology/clinical background and scenario-build
 | [AdultMaleReference](./AdultMaleReference.md) | Literature reference values for a healthy adult man (26 y, 78 kg, 1.80 m, supine rest), the male counterpart of adult_female, with the scenario's calibration and validation |
 | [TermNeonateReference](./TermNeonateReference.md) | Literature reference values for a healthy term neonate at ~72 h (hemodynamics, heart, flows, breathing, gases, metabolism, shunts), graded by evidence, with the matching JSON for validating `term_neonate_72h`. |
 | [TermTransitionReference](./TermTransitionReference.md) | Literature reference values for a healthy term neonate at 1 h, 12 h and 24 h (transition), derived from the 72 h baby by within-study changes, with the ductal Doppler evidence and the matching JSONs for validating `term_neonate_1h`, `term_neonate_12h` and `term_neonate_24h`. |
-| [fetal_circulation](./fetal_circulation.md) | How `fetus_24wk` is built (`scripts/_make_fetus.mjs`): the fetal invariants, the traps (un-scaled placenta, term set-points and reflex windows, fetal RV, the kidney at the filtration threshold), every lever with its reason, the validated operating point and the known limitations. |
+| [fetal_circulation](./fetal_circulation.md) | How `fetus_24wk`, `fetus_30wk` and `fetus_36wk` are built (`scripts/_make_fetus.mjs`): the fetal invariants, the traps (un-scaled placenta, term set-points and reflex windows, fetal RV, the kidney at the filtration threshold), every lever with its reason, the validated operating point and the known limitations. |
 | [Fetus24wkReference](./Fetus24wkReference.md) | Reference values for a healthy fetus in utero at 24+0 weeks (0.65 kg): haemodynamics, flow distribution, shunts, cordocentesis gases, blood, metabolism and temperature, derived as term-fetus values x within-study 24-vs-40 wk changes (hybrid route), with the maternal pool taken from `adult_female_pregnant_24wk` and the matching JSON for validating `fetus_24wk`. |
+| [Fetus30wkReference](./Fetus30wkReference.md) | Reference values for a healthy fetus in utero at 30+0 weeks (1.35 kg), on the 24-week route: Siggaard-Andersen's week-30 cordocentesis gases, Kiserud's placental share before 32 weeks, the maternal pool from `adult_female_pregnant_30wk`; the matching JSON for validating `fetus_30wk`. |
+| [Fetus36wkReference](./Fetus36wkReference.md) | Reference values for a healthy fetus in utero at 36+0 weeks (2.7 kg), on the 24-week route: gases interpolated between Siggaard-Andersen's weeks 30 and 40, Kiserud's placental share after 32 weeks, the maternal pool from `adult_female_pregnant_36wk`; the matching JSON for validating `fetus_36wk`. |
 | [HlhsReference](./HlhsReference.md) | Textbook targets and the validated values for `hlhs`: stable 48 h HLHS (mitral + aortic atresia) on PGE1, generated by `scripts/_make_hlhs.mjs`. |
 | [TofReference](./TofReference.md) | Literature reference values for tetralogy of Fallot at 72 h in four grades (pink, moderate, severe on PGE1, pulmonary atresia), built on Rudolph ch 14, with the matching JSONs for validating `tof_pink`, `tof`, `tof_severe`, `tof_pa`. |
 | [chd_duct_fo_dependent](./chd_duct_fo_dependent.md) | Duct- & foramen-ovale-dependent CHD taxonomy, lesion catalog, engine-lever mapping, build roadmap, bibliography. |
@@ -15804,16 +16285,21 @@ All PMIDs were retrieved and confirmed via PubMed metadata; Rashkind 1966 [#17] 
 ### FILE: explain-engine/docs/fetal_circulation.md
 
 ```markdown
-# Fetal circulation: `fetus_24wk`
+# Fetal circulation: `fetus_24wk`, `fetus_30wk`, `fetus_36wk`
 
 `fetus_24wk` is a healthy human fetus **in utero at 24+0 weeks, 0.65 kg**, not in labour. The placenta exchanges gas with a
 fixed maternal blood pool, the lungs are fluid-filled, the ductus arteriosus and foramen ovale are wide open and carry
 right-to-left flow, the blood is fetal haemoglobin, and the fetus lies in amniotic fluid. Built 2026-11-30 / 12-01 with the
-author, one lever at a time.
+author, one lever at a time. `fetus_30wk` (1.35 kg) and `fetus_36wk` (2.7 kg) were derived from it on 2026-12-01
+([30 and 36 weeks](#30-and-36-weeks)); everything above that section is written for 24 weeks and holds for all three
+unless that section says otherwise.
 
-- **Reference values:** [Fetus24wkReference](./Fetus24wkReference.md) and `scripts/reference/fetus_24wk.json`.
-- **Generator:** `node scripts/_make_fetus.mjs --ga 24 [--write | --out FILE] [--set LEVER=value ...]` (about 2.5 min).
-- **Check:** `node scripts/probe_term_reference.mjs fetus_24wk --ref scripts/reference/fetus_24wk.json [--file FILE]`.
+- **Reference values:** [Fetus24wkReference](./Fetus24wkReference.md), [Fetus30wkReference](./Fetus30wkReference.md),
+  [Fetus36wkReference](./Fetus36wkReference.md) and `scripts/reference/fetus_{24,30,36}wk.json`, all built by
+  `scripts/reference/_build_fetus_reference.py [--ga 24|30|36]`.
+- **Generator:** `node scripts/_make_fetus.mjs --ga 24|30|36 [--write | --out FILE] [--set LEVER=value ...]` (about 2.5 min
+  at 24 weeks, longer for the heavier fetuses).
+- **Check:** `node scripts/probe_term_reference.mjs fetus_<ga>wk --ref scripts/reference/fetus_<ga>wk.json [--file FILE]`.
 
 The earlier fetal scenarios (`fetus_25wk`, `fetus_30wk`, `fetus_term`, 2026-10-19) were removed on 2026-10-25 so they could
 be rebuilt on the final term baseline. Their design record is this page at git `5e0c5c1^`. This page replaces it; their
@@ -15956,13 +16442,106 @@ kidney afferent 0.95. Blood volume, Na, interstitium and temperature are flat ov
   The LV loses preload as the atrial pressures fall. Part of the difference is the ovine flow distribution. The author's
   decision (2026-12-01) was to keep the model and document the deviation.
 
+## 30 and 36 weeks
+
+`fetus_30wk` and `fetus_36wk` are not separate builds. `lateProfile(ga, targets)` in the generator takes the 24-week levers,
+scales them for size and pressure, and then applies the per-age targets and the agreed corrections. The route, the
+invariants and the traps above are unchanged. The maternal pools come from `adult_female_pregnant_30wk` (pO₂ 43.1,
+pCO₂ 36.0, pH 7.39, SO₂ 79 %) and `_36wk` (39.9 / 37.3 / 7.38 / 74 %). Re-running `--ga 24` after these changes reproduces
+the released `fetus_24wk.json` byte for byte.
+
+### Scaling rules
+
+Weight scaling is volume-only and the placenta is in no scaler group (trap 1), so the 24-week resistances and elastances are
+absolute values for a 0.65 kg body. With `kw` = 0.65 / W (flow grows with weight), `kp` = MAP / 33 and `kl` = (W / 0.65)^⅓:
+
+| Lever | Rule | 30 wk | 36 wk |
+|---|---|---|---|
+| `SVR`, `ART_EL`, `HEART_EL_MAX` | × kp · kw (R ~ P / flow, E ~ P / V) | 1.14, 4.06, 2.77 | 0.67, 2.40, 1.63 |
+| `PVR` | × kp · kw · 13 / 18 (lung share 13 → 18 %) | start 1.73 | 1.02 |
+| `PL_R` | × kp · kw · 38 / placental share | start 0.455 | 0.41 (share 25 %) |
+| `HEART_DIAST` | × kw (same filling pressures, larger volumes) | 7.7 | start 3.85 (see trap 13) |
+| `DA_DIAM` | Szpinda: 0.2072 + 0.0935 · GA mm, ratio to 24 wk | 4.62 mm | 5.48 mm |
+| `DA_LEN`, `FO_DIAM`, `FO_SEPTUM` | × kl | 9.8 mm, 4.2 mm | 12.4 mm, 5.3 mm |
+| `DIF_O2`, `DIF_CO2` | ÷ kw (placental size) | start 0.00062, 0.033 | start 0.00125, 0.066 |
+| `CBF_SET` | 0.1 L/min/kg | 0.135 | 0.27 |
+| `H_FLUID` | × kl (trap 14) | 56 | start 71 |
+
+Per-age targets: `WEIGHT` 1.35 / 2.7 kg, `HEIGHT` 0.40 / 0.47 m (approximate, used for body surface only), `HR_REF` 142 /
+139, `MAP` 39 / 46, `PL_BV` 30.8 / 26.2 mL/kg, `HB_GDL` 13.7 / 14.5, `P50` 18.6 / 19.4, `GLUCOSE` 4.1 / 3.9,
+`AMNIOTIC_TEMP` 37.10 / 37.12, `SETPOINT_TEMP` 37.35 / 37.37, `ONCOTIC` 16 / 18 mmHg (grade C, between 14 at 24 weeks and
+the term cord's 19–21).
+
+### Agreed corrections
+
+| Lever | 30 wk | 36 wk | Why |
+|---|---|---|---|
+| `PL_R` | 0.42 (scaled 0.455) | as scaled | umbilical flow 157 → 166 mL/kg/min |
+| `DIF_O2` | 0.00125 (2 × scaled) | 0.0025 (2 × scaled) | UV pO₂ 34.7 → 38.9 (pool 43) and 31.6 → 35.5 (pool 39.9): the near-equilibrium gap Siggaard-Andersen describes in the third trimester |
+| `VO2_METABOLISM` | 4.21 | 4.31 | umbilical-Fick VO₂ to 5.5 mL/kg/min; 3.95 (the 24-week value) gave 5.25 / 5.13, because the myocardial share does not scale with body weight |
+| `PVR` | 1.415 (× 0.82) | as scaled | lung share 15 → 18 %, foramen / duct 24 / 40 % |
+| `BRAIN_R` | 0.135 | 0.20 | at 0.20 the 30-week brain autoregulation rested at 0.49; 0.135 rests ~1.0 with CBF unchanged |
+| `RV_UVOL_RATIO` | 2.8 | 2.8 | RV end-systolic volume onto its reference (EF 68 → 62 %); a volume shift that leaves the outputs unchanged |
+| `HEART_DIAST` | as scaled | 2.2 | trap 13 |
+| `H_FLUID` | as scaled | 80 | trap 14 |
+
+At 36 weeks `SVR` stays as scaled: a lower value raised HR toward the target but constricted the brain bed, and HR 131 is in
+range.
+
+### Traps found at 30 and 36 weeks
+
+13. **Diastolic stiffness does not scale with 1 / size.** The diastolic curve is quadratic, P = el_k (V − V0)², so the
+    linear rule (`HEART_DIAST` 16 · kw) left the 36-week ventricles too stiff (CVO 373 mL/kg/min, CVP 6.0). The quadratic
+    rule (16 · kw²) overshot (CVO 525). 2.2 = 16 · kw^1.4 gives CVO 438, LV SV 1.34 mL/kg and CVP 4.5. At 30 weeks the linear
+    rule was good enough (7.7).
+14. **Heat transfer grows with weight^⅓.** Heat production scales with mass and skin area with mass^⅔, so the
+    core–amniotic gradient stays the same only if `H_FLUID` grows as mass^⅓. Left at 44, the auto-seeded trim became a
+    hidden cooler. At 36 weeks the stronger heart and the VO₂ correction add heat, so the rule's 71 still left a +0.43 W
+    trim; 80 brings it to −0.006 W.
+15. **The descending-aorta share is an identity.** With no ductus venosus or liver route the descending aorta carries
+    exactly the umbilical-artery flow plus the lower body, so the reference for its share was replaced by that identity
+    (49 % at 30 and 36 weeks, 54 % at 24 weeks instead of 68). This change also alters `Fetus24wkReference`.
+16. **UA CO₂ at 36 weeks comes from a Fick closure.** The cordocentesis UA pCO₂ and the umbilical flow and VO₂ references
+    do not close at 36 weeks. The UA targets (pCO₂ 45, 40–49; pH 7.33; UA−UV gap 7.7) are derived from the UV values, the
+    umbilical flow and the CO₂ production, as the UA SO₂ is at 30 and 36 weeks.
+
+### Operating point (2026-12-01)
+
+The probe reads the saved scenarios after a 180 s settle with a 20 s window. **54 of 54 graded rows are in range** at both
+ages.
+
+| | 30 wk | ref | 36 wk | ref |
+|---|---|---|---|---|
+| HR / MAP / CVP | 145 / 36.3 / 3.6 | 142 / 39 / 3 | 131 / 48.3 / 4.4 | 139 / 46 / 3 |
+| Combined output (mL/kg/min) | 442 | 450 | 430 | 450 |
+| LV / RV SV (mL/kg) | 1.29 / 1.78 | 1.30 / 1.84 | 1.34 / 1.97 | 1.33 / 1.88 |
+| RV share | 58.0 % | 58 | 59.6 % | 58 |
+| Lungs / foramen / duct / placenta (% of CVO) | 18 / 24 / 40 / 37 | 18 / 24 / 40 / 38 | 19 / 22 / 41 / 27 | 18 / 24 / 40 / 25 |
+| Umbilical vein flow (mL/kg/min) | 163 | 170 | 116 | 113 |
+| SO₂ UV / IVC / AA / UA / SVC | 88 / 80 / 73 / 70 / 60 % | 88 / 76 / 74 / 70 / 61 | 82 / 69 / 62 / 59 / 50 % | 83 / 64 / 62 / 58 / 51 |
+| UV pO₂ / pCO₂ / pH | 38.7 / 36.2 / 7.40 | 40 / 35.6 / 7.40 | 35.5 / 37.4 / 7.38 | 35 / 37 / 7.39 |
+| UA pO₂ / pCO₂ / pH | 28.1 / 42.7 / 7.34 | 26.6 / 41 / 7.37 | 25.7 / 46.4 / 7.30 | 22 / 45 / 7.33 |
+| VO₂ (umbilical Fick) | 5.5 | 5.6 | 5.5 | 5.6 |
+| Fetoplacental blood / placental share | 114 mL/kg / 28 % | 114 / 27 | 109 mL/kg / 24 % | 109 / 24 |
+| Core / fetal − maternal | 37.35 °C / +0.40 | 37.3 / +0.4 | 37.37 °C / +0.40 | 37.3 / +0.4 |
+| Urine (reference only) | 11.1 mL/kg/h | 15 | 11.5 mL/kg/h | 20 |
+
+**Stability.** Over 10 minutes after a reload both ages are flat: blood volume, Na, temperature and the heat trim
+(~0 W) do not move, urine equals intake, and the baroreflex HR effector rests at 0.99. Brain autoregulation rests at 1.04
+(30 wk) and settles from 1.18 to 1.11 (36 wk); the kidney afferent arteriole rests at 0.93 at 36 weeks.
+
 ## Known limitations
 
 - **No ductus venosus and no liver route.** All umbilical blood drains straight into the IVC, with none of it going
   through the liver (in the human fetus ~30 % passes through the ductus venosus and the rest through the liver). The
   thoracic IVC is one mixed stream, more saturated than the reference (82 % against 76). The foramen share runs a little
   high (32 % against 29).
-- **RV share sits near the lower edge** (55.1 against 55–62). With the RV transform it plateaus at ~56 %.
+- **RV share sits near the lower edge at 24 weeks** (55.1 against 55–62). With the RV transform it plateaus at ~56 %. At
+  30 and 36 weeks it is on the reference (58–60 %).
+- **30 and 36 weeks, in range but off-centre:** MAP 36 against 39 at 30 weeks; HR 131 against 139 and pulse pressure 25
+  against 18 at 36 weeks. The IVC stays more saturated than the reference at all ages (no ductus venosus, above).
+- **Urine at 30 and 36 weeks stays near 11 mL/kg/h** (references 15 and 20, reference only): the kidney levers were not
+  re-fitted beyond `ONCOTIC` and the `GFR_KG` fit.
 - **No placental heat path.** In the fetus ~85 % of the heat leaves through the placenta; here all of it leaves through the
   skin into the amniotic fluid (`H_FLUID`). The core and the fetal–maternal gradient are met.
 - **Ovine and extrapolated values:** arterial pressure, RQ and the occlusion response are from lambs; the 24-week oncotic
@@ -18887,6 +19466,8 @@ Available scenarios are listed in `public/model_definitions/index.json`.
   "adult_female_pregnant_36wk",
   "adult_male",
   "fetus_24wk",
+  "fetus_30wk",
+  "fetus_36wk",
   "hlhs",
   "term_neonate_12h",
   "term_neonate_1h",
