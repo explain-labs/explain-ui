@@ -611,7 +611,7 @@ Gas compartments do the same for their gas composition in `GasCapacitance.volume
 
 ### 7d. Who writes the scaling layer
 
-[`ModelScaler`](./ModelScaler.md) writes the `*_factor_scaling_ps` layer for elastances, resistances and unstressed volumes, never the `_ps` user layer, so its scaling composes with user and scenario adjustments. Its **volume** scaling is the exception: it multiplies the raw `vol` and `u_vol` of the compartments in the scaler config. The factor groups set the layer **absolutely** (1.0 = no scaling), so anything left in it is replaced by the next `scale` command. `incorporate()` bakes the scaling layers of every component named in the scaler config into the base values (`u_vol`, `el_base`, `el_min`, `el_max`, `r_for`/`r_back`) and resets those factors to `1.0`, keeping the model's behaviour (BloodVessel's R→E coupling, HeartChamber's `el_k` and the additive models' `_ps` layers are carried along; only the heart chambers' additive ANS term changes, see [ModelScaler](./ModelScaler.md#incorporate-baking-the-layer)). **Since v1.0 every shipped scenario is baked**, and the generators and `build_patient.mjs` end with `incorporate`, so a scenario as loaded has all scaling layers at 1.0.
+[`ModelScaler`](./ModelScaler.md) writes the `*_factor_scaling_ps` layer for elastances, resistances and unstressed volumes, never the `_ps` user layer, so its scaling composes with user and scenario adjustments. Its **volume** scaling is the exception: it multiplies the raw `vol` and `u_vol` of the compartments in the scaler config. The factor groups set the layer **absolutely** (1.0 = no scaling), so anything left in it is replaced by the next `scale` command. `incorporate()` bakes the scaling layers of every component named in the scaler config into the base values (`u_vol`, `el_base`, `el_min`, `el_max`, `el_k`, `r_for`/`r_back`) and resets those factors to `1.0`, keeping the model's behaviour (BloodVessel's R→E coupling, HeartChamber's `el_k` and the additive models' `_ps` layers are carried along; only the heart chambers' additive ANS term changes, see [ModelScaler](./ModelScaler.md#incorporate-baking-the-layer)). **Since v1.0 every shipped scenario is baked**, and the generators and `build_patient.mjs` end with `incorporate`, so a scenario as loaded has all scaling layers at 1.0.
 
 ModelScaler is not the layer's only writer: the [Calibrator](./Calibrator.md)'s PAP lever writes `r_factor_scaling_ps` on `IPSL`/`IPSR`, and `Uterus` and `MaternalPlacenta` write the scaling layer of their own vessels (pregnancy adaptation). A `ModelScaler.reset()` or `incorporate()` on those components would interact with them. Weight scaling (`scale_to_weight`) is linear and volume-only — the inverse elastance/resistance scaling is commented out, and nothing scales heart rate or VO₂. `scaleModel(group, factor)` routes through the big `switch` in `ModelEngine.scale_model` to the many `scale_*` methods (`scale_blood_volume`, `scale_systemic_resistances`, `scale_to_weight`, …). `reset` calls `ModelScaler.reset()` and restores `model.weight = model._baseline_weight`.
 
@@ -10333,16 +10333,16 @@ Each method skips a name the scenario lacks or a component without that property
 ## `incorporate()`: baking the layer
 
 For every component named anywhere in `scaler_config`:
-- `u_vol`, `el_base`, `el_min`, `el_max` are multiplied by their scaling factor;
+- `u_vol`, `el_base`, `el_min`, `el_max`, `el_k` are multiplied by their scaling factor;
 - `r_for` and `r_back` by `r_factor_scaling_ps`;
 - the layer returns to 1.0, and `_prev` to 1.0.
 
 Three rules keep the baked model exactly as it was:
 - **BloodVessel R→E coupling.** A vessel's elastance includes `r_total_factor^alpha`, so a baked resistance factor `f` also multiplies `el_base` by `f^alpha`.
-- **HeartChamber `el_k`.** A chamber's diastolic modulation, which contains the `el_min` scaling, also scales its non-linear `el_k`, so `el_k` is multiplied by the `el_min` factor.
+- **HeartChamber `el_k`.** A chamber's diastolic modulation, which contains the `el_min` scaling, also scales its non-linear `el_k`, and both add to the base together with the chamber's own `el_k` layer. So `el_k` is multiplied by `fk + fm − 1` (`el_k` and `el_min` factors), not by each in turn: a chamber with both at 4 runs at 7× and must bake to 7×.
 - **Additive models** (all but BloodVessel). Their persistent layer acts as a fraction of the base, so `*_factor_ps` becomes `1 + (ps − 1)/f` and keeps its absolute effect.
 
-What the bake cannot preserve exactly is the heart chambers' ANS term, which is additive as a fraction of the base. Once baked it acts on the actual contractility rather than the unscaled base, so after a bake the sympathetic inotropy and lusitropy are proportional.
+What the bake cannot preserve exactly is the heart chambers' ANS term (and HeartFunction's remodel factors, the same kind of term), which is additive as a fraction of the base. The same holds for a user `el_min_factor_ps` acting on `el_k` through the diastolic modulation when the chamber also carries an `el_k` scaling layer: it is rescaled by 1/`fm` for `el_min`, but `el_k` was multiplied by `fk + fm − 1`, so its effect on `el_k` changes by that ratio (exact when the `el_k` layer is 1). Once baked it acts on the actual contractility rather than the unscaled base, so after a bake the sympathetic inotropy and lusitropy are proportional.
 
 **Why the shipped scenarios are baked.** The factor groups write the layer absolutely, so a calibration left in it is overwritten by the first `scale` command. A scenario that carried its size calibration there would see "scale systemic_resistances 1.2" *lower* its MAP, and `reset` would undo the calibration. `scripts/_bake_scaling.py` bakes such a scenario, and `build_patient.mjs` ends with `incorporate`.
 
@@ -10437,7 +10437,9 @@ A bedside monitor shows the vital signs a neonatal team watches: heart rate (fro
 
 **Heart rate** — on each ventricular beat (`Heart.ncc_ventricular === 1`), the beat-to-beat rate is
 `60 / interval` (interval = time since the previous beat). A running window of the last `hr_avg_beats`
-rates is kept (with a running sum) and averaged into `heart_rate`, so it updates every beat.
+rates is kept (with a running sum) and averaged into `heart_rate`, so it updates every beat. The first beat
+after a load only starts the clock: a saved scenario stores no beat history, so its interval would run from
+the load (~0.1 s, read as ~590 bpm). Until the second beat `heart_rate` keeps the scenario's stored value.
 
 **Asystole** — when no beat arrives for `asystole_time` (6 s), `heart_rate` reads 0 and its window is
 cleared, the beat-averaged `flows` and the derived `fo_flow`/`do2_br`/`do2_lb` read 0, and the per-beat
