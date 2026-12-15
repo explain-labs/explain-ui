@@ -24,7 +24,7 @@ Rules of thumb:
   compose with interventions and weight-scaling. E.g. stiffer LV → `LV.el_max_factor_ps` 1.3.
 - Only fields listed here are accepted; readonly measured-outputs and structural wiring are omitted.
 
-Snapshot: **44 model_types**, **506 settable params**, **53 functions**
+Snapshot: **45 model_types**, **514 settable params**, **53 functions**
 (+ 71 Guided commands, 7 diagram actions). Regenerate with `node scripts/build_command_catalog.mjs`.
 
 ---
@@ -721,6 +721,18 @@ _setProp_:
 _call_:
 - `switch_cpr(cpr_enabled (boolean))` — switch cpr on/off
 - `set_fio2(vent_fio2 (number, range 0–1))` — set cpr fio2
+
+### Septum
+
+_setProp_:
+- `is_enabled` — enabled (boolean)
+- `gain_rl` — right-to-left gain, systole (dP_LV/dP_RV) (number, dP_LV/dP_RV, range 0.01–0.99)
+- `gain_rl_dia` — right-to-left gain, diastole (dLVEDP/dRVEDP; <0 = systolic value) (number, dLVEDP/dRVEDP; <0 = systolic value, range -1–0.99)
+- `el_factor_ps` — septal stiffness factor (factor) _(factors)_
+- `u_vol` — septal deflection at zero transseptal pressure (ml) (number, ml) _(advanced)_
+- `septal_arc` — septal share of LV circumference (deg, eccentricity index only) (number, deg, eccentricity index only, range 30–180) _(advanced)_
+- `lv` — left ventricle (list, one of HeartChamber/BloodTimeVaryingElastance) _(advanced)_
+- `rv` — right ventricle (list, one of HeartChamber/BloodTimeVaryingElastance) _(advanced)_
 
 ### Shunts
 

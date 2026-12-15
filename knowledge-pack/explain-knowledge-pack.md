@@ -537,7 +537,7 @@ Note the two-pass structure: **all** instances, sub-models included, are constru
 **What "insertion order" means in practice.** The top-level entries of `model_definition.models` are inserted first, in JSON order. Sub-models declared in a composite's `components` are inserted after them (build step 5, in owner order), so every one of them steps **after all top-level entries**. For `term_neonate_72h` (172 models):
 1. the 25 systems (`Heart` at position 1, which sets the chambers' `act_factor`);
 2. the 43 top-level resistors;
-3. the `Heart` components (chambers, valves, `PERICARDIUM`);
+3. the `Heart` components (chambers, the septum `IVS` after `RV`, valves, `PERICARDIUM`);
 4. the `Ans`, `Circulation` and `Respiration` sub-models, with `THORAX` at position 160.
 
 Consequences:
@@ -8355,8 +8355,9 @@ From `term_neonate_72h.json`, `models.Heart` (trimmed to the main config props; 
 
 ## Usage in the scenarios
 
-One `Heart` in every scenario, at the top of the model list (it sets the chambers' activation before they step). It owns 14 sub-models:
+One `Heart` in every scenario, at the top of the model list (it sets the chambers' activation before they step). It owns 14 sub-models (15 with the septum):
 - the chambers `LA`, `LV`, `RV`, `RAIVCI`, `RASVC`;
+- the interventricular septum `IVS` ([`Septum`](./Septum.md)), right after `RV`, in every two-ventricle scenario (not in `hlhs`);
 - the valves `LA_LV`, `RAIVCI_RV`, `RASVC_RV`, `RV_PA`, `LV_AA`, and the disabled `RV_AA`, `LV_PA`;
 - the intra-atrial connection `RAIVCI_RASVC`;
 - `PERICARDIUM`.
@@ -8492,6 +8493,7 @@ The scaling layers are written by `ModelScaler`, and the `Calibrator` also write
   - `Mob`, `Drugs`, `HeartFunction` (the terms above);
   - `Blood` (temperature, viscosity, seed composition);
   - `PERICARDIUM` (`pres_ext`);
+  - `Septum` (`IVS`): the LV's and RV's `pres_in`/`pres`, replaced by the free-wall pressure after the septal force balance. In the two-ventricle scenarios the LV/RV `el_max`, `el_k`, `el_min` are the free-wall values fitted by `_add_septum.mjs` (see [Septum](./Septum.md#the-baseline-preserving-split));
   - the valves and connectors (volume).
 - **Read by:**
   - the valves and connectors (`pres`);
@@ -11411,6 +11413,7 @@ The reusable physical primitives every component model is built from.
 | [HeartChamber](./HeartChamber.md) | A single chamber (LA/LV/RA/RV); time-varying elastance with ANS, mob, drug, load & remodel factors. |
 | [HeartFunction](./HeartFunction.md) | Load-induced contractility compromise (afterload mismatch, wall-stress dilation, remodeling). |
 | [HeartValve](./HeartValve.md) | Cardiac valve: a one-way [Resistor](./Resistor.md) under its own type. |
+| [Septum](./Septum.md) | Interventricular septum: direct LV–RV interaction (septal-volume model), septal position and LV eccentricity index. |
 | [Mob](./Mob.md) | Myocardial oxygen balance / heart-muscle metabolism. |
 
 ## Vascular & circulatory
@@ -12579,6 +12582,198 @@ here. Keep an alias for as long as published links or saved specs may use the ol
 
 ```
 
+### FILE: explain-engine/docs/Septum.md
+
+````markdown
+# Septum
+
+The Septum is the interventricular septum, the wall the left and right ventricle share. It adds **direct ventricular interaction**: a pressure change in one ventricle changes the pressure and filling of the other within the same beat. It is a sub-model of `Heart` (`IVS`), placed right after the `RV`.
+
+## Physiology
+
+The two ventricles are not independent pumps. They share the septum, so each ventricle is really a free wall plus a part of a common wall. The septum sits where the pressures on its two sides balance. Normally the LV pressure is higher, so the septum bulges slightly into the RV and the LV is round in a short-axis view.
+
+When the RV pressure rises (pulmonary hypertension, PPHN, CDH, BPD-PH, an acute rise in PVR), the septum moves toward the LV. It flattens, and in diastole it can bow into the LV: the D-shaped LV of an echo short-axis view. The LV then holds less blood at the same filling pressure, so its end-diastolic volume, stroke volume and output fall, even before the reduced RV output reaches the left heart. A clinician sees:
+
+- a flattened septum, with an LV eccentricity index above 1;
+- a smaller, underfilled LV with a raised LV end-diastolic pressure for its volume;
+- a lower LV output, with an LV that itself contracts normally.
+
+The coupling works both ways, but the RV feels the LV less than the other way round (the left-to-right gain is smaller), because the LV free wall is much stiffer.
+
+This is the second of two kinds of ventricular interaction. The other, **series interaction** (RV output becomes LV preload a few beats later), was already in the model through the circulation. The pericardium (`PERICARDIUM`) adds a third, shared-space interaction once it is filled; in the shipped scenarios it is slack at rest.
+
+## Inheritance
+
+```
+BaseModelClass
+  └── Septum
+```
+
+No class extends it. It reads the ventricles through two methods of [`TimeVaryingElastance`](./TimeVaryingElastance.md), `recoil_at(vol)` and `stiffness_at(vol)`.
+
+## Properties
+
+### Config (set in the definition JSON)
+
+| Property | Unit | Default | Description |
+|---|---|---|---|
+| `lv` | – | `"LV"` | Name of the left ventricle. |
+| `rv` | – | `"RV"` | Name of the right ventricle. |
+| `gain_rl` | – | 0.146 | Right-to-left cross-talk gain in systole, dP_LV/dP_RV with the LV volume held constant (0 < gain < 1). Maughan 1987. |
+| `gain_rl_dia` | – | 0.33 | The same gain in diastole, dLVEDP/dRVEDP. `< 0` = same as `gain_rl`. Slinker, Goto & LeWinter 1989. |
+| `u_vol` | L | 0.0 | Septal deflection at zero transseptal pressure. `0` = a flat septum (the eccentricity index assumes this). |
+| `heart` | – | `"Heart"` | The heart model whose `cardiac_cycle_state` marks the beat for the eccentricity index. |
+| `septal_arc` | degrees | 120 | Share of the LV mid-ventricular circumference that is septum (2 of 6 segments). Only used by the eccentricity index. |
+| `fw_factors` | object | – | Not read by the model. Written by `scripts/_add_septum.mjs`: the free-wall multipliers baked into LV/RV (`{lv:{max,k}, rv:{max,k}}`), so the split can be undone. See [Assumptions](#the-baseline-preserving-split). |
+
+### Outputs
+
+| Property | Unit | Default | Description |
+|---|---|---|---|
+| `vol_spt` | L | 0.0 | Septal deflection volume. `+` = bulging into the RV (normal), `−` = bulging into the LV. |
+| `pres_trans` | mmHg | 0.0 | Transseptal pressure P_LV − P_RV. |
+| `el_spt` | mmHg/L | 0.0 | Septal elastance used this step. |
+| `lv_vol_fw`, `rv_vol_fw` | L | 0.0 | Volume held by the LV and RV free wall. |
+| `iterations` | – | 0 | Newton iterations this step (normally 1–2). |
+| `ecc_index_es` | – | 1.0 | LV eccentricity index D2/D1 at end-systole of the last beat. |
+| `ecc_index_ed` | – | 1.0 | LV eccentricity index D2/D1 at end-diastole of the last beat. |
+
+### Set on other models
+
+The Septum overwrites the `LV`'s and `RV`'s `pres_in` and `pres` of the current step (see [Calculation](#calculation)).
+
+## Calculation
+
+`calc_model()`:
+
+1. **Guard.** If the LV or RV is missing or disabled, `vol_spt = 0` and nothing else happens (single-ventricle hearts).
+2. **External pressures.** `ext_l = LV.pres − LV.pres_in`, `ext_r = RV.pres − RV.pres_in`: the pericardial and thoracic pressure each ventricle saw this step. They are kept.
+3. **Septal elastance.** With `r = (1 − G)/G` for each gain:
+
+   ```
+   ratio  = r_dia + (r_sys − r_dia) · LV.act_factor
+   el_spt = ratio · LV.stiffness_at(V_lv − vol_spt) · (1 + (el_factor−1) + (el_factor_ps−1) + (el_factor_scaling_ps−1))
+   ```
+
+   Tying the septum to the LV free wall's current tangent stiffness makes the right-to-left gain constant: `gain_rl` in systole, `gain_rl_dia` in diastole. It also makes the septum follow every LV contractility, relaxation, drug and ANS change automatically.
+4. **Force balance** (`solve`). Find `x = vol_spt` with
+
+   ```
+   P_lvf(V_lv − x) + ext_l − (P_rvf(V_rv + x) + ext_r) = el_spt · (x − u_vol)
+   ```
+
+   where `P_lvf`/`P_rvf` are the chambers' own pressure laws (`recoil_at`). The left side falls as `x` rises, so Newton from the previous position converges in 1–2 iterations (at most 20; it stops when all walls are slack).
+5. **Pressure correction.** `lv_vol_fw = V_lv − x`, `rv_vol_fw = V_rv + x`; `LV.pres_in = LV.recoil_at(lv_vol_fw)`, `LV.pres = pres_in + ext_l`, and the same for the RV. `pres_trans = LV.pres − RV.pres`.
+6. **Eccentricity index.** Over each beat the septum keeps `vol_spt` and `lv_vol_fw` at the largest and smallest LV volume. When `Heart.cardiac_cycle_state` goes 0 → 1, it publishes `ecc_index_ed`/`ecc_index_es` from them.
+7. `el_factor` is reset to 1.
+
+The ventricles keep their own volumes; only their pressures change. Because the valves read those pressures, **the Septum must step after LV and RV and before the valves** (`init_model` warns otherwise). In `Heart.components` it is inserted right after `RV`.
+
+### The eccentricity index
+
+`eccentricity_index(vol_spt, vol_fw, septal_arc)` (exported from `Septum.js`) uses a mid-ventricular short-axis section:
+
+- the LV free wall is an arc of a circle spanning `360 − septal_arc` degrees;
+- the septum is a second arc on the same chord, flat at `vol_spt = 0` (no pressure difference, no curvature: Laplace);
+- the section areas are taken proportional to the volumes, so only `vol_spt / vol_fw` matters.
+
+D1 runs from the septum to the posterior wall and D2 is perpendicular to it. EI = D2/D1 is 1.00 for a round LV (`vol_spt = 0.243 · vol_fw` at 120°), 1.33 for a flat septum, and higher when the septum bows into the LV.
+
+## Factor system
+
+`el_spt` carries the three layers (`el_factor`, `el_factor_ps`, `el_factor_scaling_ps`), composed **additively** on top of the gain-derived elastance. See [ARCHITECTURE §7a](./ARCHITECTURE.md#7a-the-factor--effective-value-pattern). A factor above 1 makes the septum stiffer than the gains imply (less interaction); below 1, softer.
+
+## Inputs and outputs
+
+- **Reads:** `LV` and `RV` (`vol`, `pres`, `pres_in`, `act_factor`, `is_enabled`, `recoil_at`, `stiffness_at`); `Heart.cardiac_cycle_state`.
+- **Writes:** `LV` and `RV` `pres_in` and `pres`.
+- **Read by:** the heart valves and every reader of ventricular pressure (the `Heart` per-beat analysis, `Monitor`, `DataCollector` watchers), which now see the interacting pressures.
+
+## Assumptions and limitations
+
+### The baseline-preserving split
+
+Adding a septum to a calibrated heart changes its pressure–volume behaviour: part of each ventricle is now a shared wall. To keep each scenario's calibrated baseline, `scripts/_add_septum.mjs`:
+
+1. runs the scenario without a septum and records 4 beats (volumes, pressures, activation);
+2. fits four multipliers, LV and RV free-wall `el_max` and `el_k` (`el_min` follows `el_k`), by Levenberg–Marquardt so the same volumes give the same pressures with the septum;
+3. bakes them into `Heart.components.LV`/`RV` and stores them on the IVS as `fw_factors`.
+
+The patient therefore looks the same at rest; the interaction shows when the load changes. Fitted values:
+
+| Scenarios | LV el_max / el_k | RV el_max / el_k |
+|---|---|---|
+| term neonate 1–72 h | ×1.04–1.11 / ×1.01–1.13 | ×0.94–0.99 / ×0.90–0.96 |
+| adults (female, male, pregnant) | ×1.19–1.20 / ×1.13–1.17 | ×0.88–0.89 / ×0.85–0.87 |
+| ToF family, fetus 24/30/36 wk | ≈ ×1.00 | ≈ ×1.00 |
+
+In the ToFs and fetuses the LV and RV pressures are nearly equal (large VSD, open duct), so the septum carries almost no load. The fit error is below 0.5 mmHg in diastole (1.0 in term_neonate_1h) and 1–4 mmHg on systolic peaks. `probe_vitals` before and after: no vital sign changed its range flag in any scenario, largest change 5%.
+
+`--refit` divides `fw_factors` back out, removes the IVS and fits again. The `_make_*.mjs` generators call `removeSeptum` on their source scenario, so they build exactly as before; run `_add_septum.mjs` on their output.
+
+### Calibration and validation
+
+- **Gains.** Right-to-left 0.146 systolic (Maughan 1987, isolated canine hearts) and 0.33 diastolic (Slinker, Goto & LeWinter 1989, intact dogs, series interaction held constant). Both are adult canine values; no neonatal measurement exists. The diastolic value includes the pericardium's share; with the slack pericardium the septum carries it all.
+- **Left-to-right gain** is emergent: 0.045–0.048 in systole (Maughan 0.08, Yaku 0.12: low) and 0.23–0.24 in diastole.
+- **Pulmonary arterial banding test** (Slinker & Glantz type, PA constriction ×40, term_neonate_72h): direct/series ratio 0.28 at end-diastole (dogs 0.2–0.5); **0.78 at end-systole** (dogs 0.17–0.33). The end-systolic direct share is too high: a known limitation.
+- **PVR sweep** (term_neonate_72h, `Circulation.pvr_factor_art`): LVO 202 → 185 → 139 → 104 ml/kg/min at ×1/×4/×8/×12; at ×8 the no-septum model gives 157, with LV EDV 6.42 vs 7.33 ml.
+- **Eccentricity index:** end-systolic 1.23 at baseline (neonatal normal ≈ 1.21), 1.29 / 1.34 / 1.37 at PVR ×4 / ×8 / ×12; end-diastolic 1.26 → 1.84 → 2.53. The end-systolic EI levels off near 1.35 until RV pressure reaches LV pressure. Abraham & Weismann's 1.3 is a detection threshold for an RV pressure above half-systemic, which the model crosses near PVR ×4–8.
+
+### Other simplifications
+
+- **One-dimensional septum.** Its position is one volume; no curvature mechanics, fibre stress or regional strain (the TriSeg model of Lumens 2009 has these).
+- **No septal activation of its own.** The septum follows the LV's activation and stiffness; `Heart.rv_delay` changes only the RV free wall's timing (0–60 ms did not change the end-systolic EI).
+- **No mass or inertia.** The septum is in force balance every step, so paradoxical septal motion from conduction delay is not modelled.
+- **Prism geometry for the EI.** Areas proportional to volumes along the long axis, a 120° septal arc, a flat septum at zero transseptal pressure. The EI is an output only.
+- **Pericardium.** Its own interaction (shared-space constraint) only appears once the pericardium is filled. To test without it, zero its elastance factors; don't disable `PERICARDIUM`, because it also carries thoracic pressure to the heart.
+- **Single-ventricle hearts** (hlhs) have no septum; the guard also makes a disabled LV or RV safe.
+
+## Example definition (JSON)
+
+From `term_neonate_72h.json`, `models.Heart.components.IVS`:
+
+```json
+{
+  "name": "IVS",
+  "model_type": "Septum",
+  "description": "interventricular septum",
+  "is_enabled": true,
+  "lv": "LV",
+  "rv": "RV",
+  "gain_rl": 0.146,
+  "gain_rl_dia": 0.33,
+  "u_vol": 0,
+  "fw_factors": {
+    "lv": { "max": 1.1133037073662089, "k": 1.0975543200966025 },
+    "rv": { "max": 0.9423455727776859, "k": 0.9128459538360478 }
+  }
+}
+```
+
+## Usage in the scenarios
+
+One `IVS` in every scenario with two working ventricles (term neonates 1/12/24/72 h, the four ToFs, the adults and pregnancies, fetus 24/30/36 wk), in `Heart.components` right after `RV`. `hlhs` has none. All use the default gains.
+
+Tooling:
+
+- `scripts/_add_septum.mjs [--refit] <scenario>… | --all`: add (or refit) the septum and bake the split;
+- `scripts/_septum.mjs`: `insertSeptum`, `preserveBaseline`, `removeSeptum` (shared with the generators);
+- `scripts/probe_septum.mjs`: with/without comparison, `--pvr`, `--split fit|simple|none`, `--rv-delay`;
+- `scripts/probe_septum_gain.mjs`: measures the cross-talk gains in systole and diastole;
+- `scripts/probe_septum_slinker.mjs`: PA banding, direct vs series interaction.
+
+## References
+
+- Smith BW, Chase JG, Nokes RI, Shaw GM, Wake G. Minimal haemodynamic system model including ventricular interaction and valve dynamics. *Med Eng Phys* 2004;26:131–139. doi:10.1016/j.medengphy.2003.10.001. The septal-volume formulation.
+- Maughan WL, Sunagawa K, Sagawa K. Ventricular systolic interdependence: volume elastance model in isolated canine hearts. *Am J Physiol* 1987;253:H1381–H1390. doi:10.1152/ajpheart.1987.253.6.H1381. Systolic gains 0.146 / 0.08.
+- Slinker BK, Goto Y, LeWinter MM. Direct diastolic ventricular interaction gain measured with sudden hemodynamic transients. *Am J Physiol* 1989;256:H567–H573. doi:10.1152/ajpheart.1989.256.2.H567. Diastolic gain 0.33 (95% CI 0.16–0.51).
+- Slinker BK, Glantz SA. End-systolic and end-diastolic ventricular interaction. *Am J Physiol* 1986;251:H1062–H1075. doi:10.1152/ajpheart.1986.251.5.H1062. Direct vs series interaction under PA and caval constriction: direct/series 1/2 at end-diastole and 1/3 at end-systole with the pericardium closed, 1/5 and 1/6 with it removed.
+- Abraham S, Weismann CG. Left ventricular end-systolic eccentricity index for assessment of pulmonary hypertension in infants. *Echocardiography* 2016;33:910–915. doi:10.1111/echo.13171. Eccentricity index definition; flattening recognised at EI ≥ 1.15, more than half-systemic RV pressure at EI ≥ 1.3.
+- Lumens J, Delhaas T, Kirn B, Arts T. Three-wall segment (TriSeg) model describing mechanics and hemodynamics of ventricular interaction. *Ann Biomed Eng* 2009;37:2234–2255. doi:10.1007/s10439-009-9774-2. The fuller alternative, not used.
+
+````
+
 ### FILE: explain-engine/docs/Shunts.md
 
 ````markdown
@@ -13518,6 +13713,7 @@ The `probe_*.mjs` scripts, grouped by what they verify:
 | **Core vitals / calibration** | `probe_vitals.mjs`, `probe_tune.mjs`, `probe_ea.mjs` | Regulated vitals + ABG vs normal ranges; the live closed-loop tuner; mitral E/A ratio. |
 | **Physiology systems** | `probe_brain.mjs`, `probe_respiratory.mjs`, `probe_co2_response.mjs`, `probe_thermo.mjs`, `probe_glucose.mjs`, `probe_lactate.mjs`, `probe_renal.mjs`, `probe_heartfunction.mjs`, `probe_cpap.mjs`, `probe_nasal_cpap.mjs`, `probe_arrhythmia.mjs`, `probe_drugs.mjs`, `probe_pge1.mjs` | Cerebral autoregulation/ICP; respiratory/acid-base dose-response sweeps (FiO2, O2 diffusion, minute volume, UMA); steady-state ventilatory response to inhaled CO2 (slope of MV against PaCO2, with the RR/Vt split); thermoregulation; glucose/insulin; hypoxic lactate; GFR + RAAS/ADH response to haemorrhage and volume load; load-induced contractility; CPAP/PS ventilation of spontaneous breathing; CPAP by interface (tube, nasal prongs, mask; mouth closed and open); conduction arrhythmias; adrenaline/noradrenaline PK/PD; PGE1 ductal patency. |
 | **Devices** | `probe_ventilator.mjs`, `probe_sle6000.mjs`, `probe_ecls.mjs`, `probe_resuscitation.mjs` | Pressure-control ventilation with spontaneous drive off, sweeping FiO2 / rate / PEEP; veno-arterial ECMO rescue under near-abolished alveolar diffusion, sweeping pump speed / sweep-gas flow (both report the **emergent** blood gas from the gas-exchange physics, not the device); the SLE6000 device model — pass/fail checks of its modes, settings validation, VTV, CPAP backup, O2 Boost and monitored values (exit 1 on failure); CPR — under a simulated arrest, verifies the compression waveform, that compressions drive forward aortic flow via `pres_ext`, the `vent_no`-breaths-per-pause timing, and a clean `switch_cpr` re-toggle. |
+| **Ventricular interaction** | `probe_septum.mjs`, `probe_septum_gain.mjs`, `probe_septum_slinker.mjs` | The interventricular septum ([Septum](./Septum.md)): with/without comparison under a PVR rise (LVO, LV EDV, EF, eccentricity index, atrial shunt); right-to-left and left-to-right cross-talk gains in systole and diastole; direct vs series interaction under PA banding. |
 | **PDA / CDH** | `probe_pda.mjs`, `probe_pda_ramp.mjs`, `probe_cdh.mjs` | PDA Doppler envelope classification; ductal Doppler features over a slow opening ramp; congenital diaphragmatic hernia phenotypes. |
 | **CHD family** | `probe_as.mjs`, `probe_coarc.mjs`, `probe_dtga.mjs`, `probe_hlhs.mjs`, `probe_paivs.mjs`, `probe_pavsd.mjs`, `probe_ps.mjs`, `probe_ta.mjs`, `probe_tapvc.mjs`, `probe_tof.mjs` | Duct/FO-dependent congenital heart disease scenarios (aortic stenosis, coarctation, d-TGA, HLHS, PA-IVS, PA-VSD, pulmonary stenosis, tricuspid atresia, TAPVC, tetralogy of Fallot). The ToF family (`tof_pink`, `tof`, `tof_severe`, `tof_pa`) is validated against its reference sets with `probe_term_reference.mjs <key> --ref scripts/reference/<key>.json` (incl. the duct-closure test); `probe_tof.mjs` remains a quick look. |
 
@@ -13532,7 +13728,7 @@ The remaining `scripts/*.mjs` support calibration, scenario authoring, and stead
 | **Calibration** | `build_patient.mjs`, `probe_build_patient.mjs`, `probe_tune.mjs` | Closed-loop calibration via [`helpers/Calibrator.js`](../helpers/Calibrator.js) (see [Calibrator](./Calibrator.md)) — `build_patient.mjs` builds a new calibrated patient from target vitals; `probe_build_patient.mjs` runs it on a few SPECs, reloads each emitted scenario in a fresh engine and checks it against its own `build_report` (targets still within tolerance, FiO2 persisted, desaturation in room air, derived blood-pressure targets, solutes held after reload) and prints levers that ended on a bound; `probe_tune.mjs` exercises the same live tuner headlessly. |
 | **Reseeding** | `reseed_*.mjs` (e.g. `reseed_term_neonate`) | Warm a scenario to steady state and serialize it back into `model_definition` (baking equilibrium seeds, clearing startup transients). `reseed_term_neonate` changes no parameter: it settles 600 s, steps to a sinus-node firing (the phase a loaded heart restarts in) and serializes; it used to re-apply old calibration deltas first, which would now undo later calibrations. Each shares `_serialize_state.mjs` (replicates `Model._processModelState`). **Default is a dry run to `/tmp`**; pass `--write` to overwrite the scenario file in place. Only `reseed_term_neonate` remains. |
 | **Gestational-age tables** | `scripts/_ga_tables.mjs` | The per-GA seed levers used by `build_patient.mjs`. |
-| **Feature patchers** | `_add_neonatal_core.mjs`, `_add_brain.mjs` | Patch a model/feature into many existing scenario JSONs at once (without reseeding, to preserve calibration). |
+| **Feature patchers** | `_add_neonatal_core.mjs`, `_add_brain.mjs`, `_add_septum.mjs` | Patch a model/feature into many existing scenario JSONs at once (without reseeding, to preserve calibration). |
 | **Shared internals** | `_harness.mjs`, `_probe.mjs`, `_serialize_state.mjs`, `resolve-extensionless.mjs` | `createEngine`; `measureVitals`/`RANGES`/`selectProfile`/`flagOf`; the `serializeState` baker; the ESM `.js`-retry resolve hook. |
 
 For the calibration math these tools drive, see [Calibrator](./Calibrator.md); for the signals the probes read, see [Monitor](./Monitor.md); for the message envelope they all speak, see [ARCHITECTURE](./ARCHITECTURE.md).
@@ -14546,6 +14742,13 @@ BaseModelClass
 
    At `act_factor` 0 the chamber is on its diastolic curve, at 1 on its systolic curve, and in between the pressure is blended linearly.
 
+**Pressure at a given volume.** `calc_pressure` evaluates `pres_in = recoil_at(vol)`. Two side-effect-free helpers expose the same law at any volume, using the current effective elastances and `act_factor`:
+
+- `recoil_at(v)`: the chamber pressure law above (without `pres_ext`) at volume `v`;
+- `stiffness_at(v)`: its slope dP/dV at `v`, i.e. `(el_min_eff + 2·el_k_eff·S)` (the `el_k` term only for `S > 0`) blended toward `el_max_eff` by `act_factor`.
+
+The [`Septum`](./Septum.md) uses them to solve the septal position and then overwrites the LV's and RV's `pres_in`/`pres` with their free-wall pressures.
+
 **Volume transfer.** `volume_in(dvol, comp_from)` adds `dvol` (the blood subclasses also mix the composition). `volume_out(dvol)` removes it, stops at 0 and returns what could not be removed, as in [Capacitance](./Capacitance.md). There is no `fixed_composition` here.
 
 ## Factor system
@@ -14561,7 +14764,7 @@ BaseModelClass
 ## Inputs and outputs
 
 - **Reads:** nothing from other models; `act_factor` and `pres_ext` are written onto it.
-- **Written by:** `Heart` (`act_factor`, contractility and relaxation factors); `PERICARDIUM` (`pres_ext`); the connected resistors and valves (volume); `ModelScaler`.
+- **Written by:** `Heart` (`act_factor`, contractility and relaxation factors); `PERICARDIUM` (`pres_ext`); `Septum` (`pres_in`/`pres` of `LV` and `RV`, after they step); the connected resistors and valves (volume); `ModelScaler`.
 - **Read by:**
   - the valves and connectors (`pres`), and `Heart` (volumes and pressures for the per-beat analysis: EDV, ESV, SV, EF);
   - `Resistor`s with `implicit`, which read the instantaneous local elastance: the diastolic `el_min_eff + 2·el_k_eff·S` blended toward `el_max_eff` by `act_factor`;
@@ -18396,6 +18599,7 @@ export { Mob } from "./component_models/Mob";
 export { HeartFunction } from "./component_models/HeartFunction";
 export { Circulation } from "./component_models/Circulation";
 export { HeartChamber } from "./component_models/HeartChamber";
+export { Septum } from "./component_models/Septum";
 
 export { Gas } from "./component_models/Gas";
 export { Breathing } from "./component_models/Breathing";
@@ -19406,20 +19610,31 @@ export class TimeVaryingElastance extends BaseModelClass {
   }
 
   calc_pressure() {
-    // calculate the recoil pressure
-    // the non-linear diastolic term only acts above the unstressed volume (see Capacitance.calc_pressure)
-    const _s = this.vol - this.u_vol_eff;
-    let p_ms = _s * this.el_max_eff;
-    let p_ed = (_s > 0.0 ? this.el_k_eff * _s * _s : 0.0) + this.el_min_eff * _s;
-
     // calculate the current recoil pressure
-    this.pres_in = (p_ms - p_ed) * this.act_factor + p_ed;
+    this.pres_in = this.recoil_at(this.vol);
 
     // calculate the total pressure by incorporating the external pressures
     this.pres = this.pres_in + this.pres_ext
 
     // reset the external pressure
     this.pres_ext = 0.0;
+  }
+
+  // recoil pressure of the wall at volume vol, with the current effective elastances and activation.
+  // the non-linear diastolic term only acts above the unstressed volume (see Capacitance.calc_pressure).
+  // Also used by the interventricular septum to evaluate a ventricle's free wall at a shifted volume.
+  recoil_at(vol) {
+    const _s = vol - this.u_vol_eff;
+    const p_ms = _s * this.el_max_eff;
+    const p_ed = (_s > 0.0 ? this.el_k_eff * _s * _s : 0.0) + this.el_min_eff * _s;
+    return (p_ms - p_ed) * this.act_factor + p_ed;
+  }
+
+  // slope dP/dV of recoil_at at volume vol (mmHg/L)
+  stiffness_at(vol) {
+    const _s = vol - this.u_vol_eff;
+    const e_ed = (_s > 0.0 ? 2.0 * this.el_k_eff * _s : 0.0) + this.el_min_eff;
+    return (this.el_max_eff - e_ed) * this.act_factor + e_ed;
   }
 
   // override the volume_in method
