@@ -3283,6 +3283,165 @@ export const MODEL_INTERFACES: Record<string, InterfaceField[]> = {
       "type": "factor"
     }
   ],
+  "Septum": [
+    {
+      "target": "model_type",
+      "type": "string",
+      "edit_mode": "basic",
+      "readonly": true,
+      "caption": "model type"
+    },
+    {
+      "target": "description",
+      "type": "string",
+      "edit_mode": "basic",
+      "readonly": true,
+      "caption": "description"
+    },
+    {
+      "target": "is_enabled",
+      "type": "boolean",
+      "edit_mode": "basic",
+      "readonly": false,
+      "caption": "enabled"
+    },
+    {
+      "target": "gain_rl",
+      "type": "number",
+      "caption": "right-to-left gain, systole (dP_LV/dP_RV)",
+      "factor": 1,
+      "delta": 0.01,
+      "rounding": 3,
+      "ll": 0.01,
+      "ul": 0.99,
+      "edit_mode": "basic",
+      "readonly": false
+    },
+    {
+      "target": "gain_rl_dia",
+      "type": "number",
+      "caption": "right-to-left gain, diastole (dLVEDP/dRVEDP; <0 = systolic value)",
+      "factor": 1,
+      "delta": 0.01,
+      "rounding": 3,
+      "ll": -1,
+      "ul": 0.99,
+      "edit_mode": "basic",
+      "readonly": false
+    },
+    {
+      "target": "vol_spt",
+      "type": "number",
+      "caption": "septal deflection (ml, + into RV, - into LV)",
+      "factor": 1000,
+      "rounding": 2,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "target": "pres_trans",
+      "type": "number",
+      "caption": "transseptal pressure LV - RV (mmHg)",
+      "factor": 1,
+      "rounding": 1,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "target": "ecc_index_es",
+      "type": "number",
+      "caption": "LV eccentricity index, end-systole",
+      "factor": 1,
+      "rounding": 2,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "target": "ecc_index_ed",
+      "type": "number",
+      "caption": "LV eccentricity index, end-diastole",
+      "factor": 1,
+      "rounding": 2,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "target": "lv_vol_fw",
+      "type": "number",
+      "caption": "LV free-wall volume (ml)",
+      "factor": 1000,
+      "rounding": 2,
+      "edit_mode": "extra",
+      "readonly": true
+    },
+    {
+      "target": "rv_vol_fw",
+      "type": "number",
+      "caption": "RV free-wall volume (ml)",
+      "factor": 1000,
+      "rounding": 2,
+      "edit_mode": "extra",
+      "readonly": true
+    },
+    {
+      "target": "el_spt",
+      "type": "number",
+      "caption": "septal elastance (mmHg/L)",
+      "factor": 1,
+      "rounding": 0,
+      "edit_mode": "extra",
+      "readonly": true
+    },
+    {
+      "caption": "septal stiffness factor",
+      "target": "el_factor_ps",
+      "type": "factor",
+      "edit_mode": "factors",
+      "build_prop": false
+    },
+    {
+      "target": "u_vol",
+      "type": "number",
+      "caption": "septal deflection at zero transseptal pressure (ml)",
+      "factor": 1000,
+      "delta": 0.1,
+      "rounding": 2,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "target": "septal_arc",
+      "type": "number",
+      "caption": "septal share of LV circumference (deg, eccentricity index only)",
+      "factor": 1,
+      "delta": 5,
+      "rounding": 0,
+      "ll": 30,
+      "ul": 180,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "type": "list",
+      "caption": "left ventricle",
+      "target": "lv",
+      "edit_mode": "advanced",
+      "options": [
+        "HeartChamber",
+        "BloodTimeVaryingElastance"
+      ]
+    },
+    {
+      "type": "list",
+      "caption": "right ventricle",
+      "target": "rv",
+      "edit_mode": "advanced",
+      "options": [
+        "HeartChamber",
+        "BloodTimeVaryingElastance"
+      ]
+    }
+  ],
   "Interstitium": [
     {
       "target": "description",
