@@ -14,6 +14,7 @@ import NumericReadoutPanel from "@/components/numerics/NumericReadoutPanel.vue";
 import LessonStepPanel from "@/components/lesson/LessonStepPanel.vue";
 import LessonChart from "@/components/lesson/LessonChart.vue";
 import LessonControls from "@/components/lesson/LessonControls.vue";
+import LessonFiguresPanel from "@/components/lesson/LessonFiguresPanel.vue";
 import DiagramLegend from "@/components/lesson/DiagramLegend.vue";
 import Sle6000Screen from "@/components/host/sle6000/Sle6000Screen.vue";
 import CommonTasksPanel from "@/components/controls/CommonTasksPanel.vue";
@@ -22,6 +23,7 @@ import type { MonitorGroup } from "@/stores/monitors";
 import { LessonKey, useLesson } from "@/composables/useLesson";
 import { getLesson } from "@/lessons/index";
 import { LANGS, preferLang, t, UI } from "@/lessons/i18n";
+import { diagramNames } from "@/lessons/diagramLabels";
 
 // Guided lesson page (/lesson/:id) for nicupicu.nl. Step text with the
 // interventions below it on the left, the diagram full-height in the centre,
@@ -37,7 +39,7 @@ const rt = useLesson(lesson);
 provide(LessonKey, rt);
 const { lang, modelReady, isRunning, error, step } = rt;
 
-const leftTab = ref<"lesson" | "interventions" | "patient">("lesson");
+const leftTab = ref<"lesson" | "figures" | "interventions" | "patient">("lesson");
 const isPaper = lesson.kind === "paper";
 const preferred = lesson.lang ?? (isPaper ? "en" : undefined);
 if (preferred) preferLang(preferred);
@@ -46,6 +48,25 @@ const gridCols = lesson.layout?.reading
   ? "lg:grid-cols-[minmax(380px,1.35fr)_minmax(0,1.45fr)_minmax(340px,1.1fr)]"
   : "lg:grid-cols-[minmax(280px,0.9fr)_minmax(0,1.7fr)_minmax(340px,1.1fr)]";
 const showInterventions = lesson.controls.length > 0;
+const showFigures = (lesson.figures?.length ?? 0) > 0;
+
+// full names for the diagram's abbreviations: a hover/tap tooltip on the diagram,
+// and a list in its legend of those on screen (labels that are already words,
+// like UPPER BODY, left out)
+const names = computed(() => diagramNames(lang.value));
+const shown = ref<{ name: string; label: string }[]>([]);
+const abbreviations = computed(() => {
+  const seen = new Set<string>();
+  const out: { abbr: string; name: string }[] = [];
+  for (const c of shown.value) {
+    const abbr = c.label.replace(/\s+/g, " ").trim();
+    const name = names.value[c.name];
+    if (!abbr || !name || abbr.toLowerCase() === name.toLowerCase() || seen.has(abbr)) continue;
+    seen.add(abbr);
+    out.push({ abbr, name });
+  }
+  return out.sort((a, b) => a.abbr.localeCompare(b.abbr));
+});
 const tasks = lesson.layout?.tasks;
 const { centreTabs, centreTab } = rt;
 const CENTRE_TAB = {
@@ -176,6 +197,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             <Tab value="lesson">
               <i :class="isPaper ? 'pi pi-file mr-2' : 'pi pi-book mr-2'"></i>{{ t(isPaper ? UI.paper : UI.lesson, lang) }}
             </Tab>
+            <Tab v-if="showFigures" value="figures">
+              <i class="pi pi-heart mr-2"></i>{{ t(UI.anatomy, lang) }}
+            </Tab>
             <Tab v-if="tasks" value="patient">
               <i class="pi pi-user mr-2"></i>{{ t(UI.patient, lang) }}
             </Tab>
@@ -188,6 +212,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
           <TabPanels class="flex-1 min-h-0">
             <TabPanel value="lesson" class="h-full">
               <LessonStepPanel />
+            </TabPanel>
+            <TabPanel v-if="showFigures" value="figures" class="h-full overflow-y-auto">
+              <LessonFiguresPanel :lesson="lesson" :lang="lang" />
             </TabPanel>
             <TabPanel v-if="tasks" value="patient" class="h-full overflow-y-auto">
               <CommonTasksPanel
@@ -228,8 +255,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                     height="calc(100vh - 10rem)"
                     min-height="420px"
                     :highlight="rt.diagramHighlight.value"
+                    :names="names"
+                    @compartments="shown = $event"
                   />
-                  <DiagramLegend />
+                  <DiagramLegend :abbreviations="abbreviations" />
                 </div>
               </TabPanel>
             </TabPanels>
@@ -241,8 +270,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             height="calc(100vh - 7rem)"
             min-height="420px"
             :highlight="rt.diagramHighlight.value"
+            :names="names"
+            @compartments="shown = $event"
           />
-          <DiagramLegend />
+          <DiagramLegend :abbreviations="abbreviations" />
         </section>
 
         <section class="min-w-0 min-h-0 flex flex-col gap-3 lg:overflow-y-auto">

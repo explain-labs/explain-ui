@@ -139,6 +139,8 @@ Viewer **and** editor for the circulation diagram. Lazily imported by `Diagram.v
 - Edit mode shows every group (so device nodes can be positioned); leaving it restores the runtime visibility. Hidden nodes skip per-frame updates and lesson highlights.
 - `setConnectorEnds(name, from?, to?)` re-routes a connector's live endpoints (runtime override — the definition's `dbcFrom`/`dbcTo` and the export are untouched); `componentForModel(model)` finds the drawn ungrouped component whose `models` include an engine model (e.g. `RASVC` → `RA`).
 
+**Name tooltip:** outside edit mode `setHoverCallback(fn)` reports the compartment under the mouse (`pointerover`/`pointerout`), or the one tapped on touch (a second tap or a tap on empty canvas clears it), with the top-centre of its disc in canvas CSS px; entering edit mode clears it. `shownCompartments()` lists the visible discs with their label text.
+
 **Lesson highlight:** `setHighlight(names, labels)` points at components or connectors by diagram name.
 - It draws on its own `highlightG` layer, independent of the editor selection and of edit mode.
 - **Components** get an amber pulsing ring round the sprite; **connectors** get a wide amber glow along the path. Each can have an optional caption: under the sprite for a component, at the path midpoint for a connector. A connector that already shows its own caption (`layout.label.visible`) gets no highlight caption, so it isn't labelled twice.

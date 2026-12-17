@@ -20,14 +20,44 @@ import type { DiagramRenderer as DiagramRendererT } from "@/render/DiagramRender
 // inspector and edit bar only render in edit mode) — used by the lesson page.
 // `highlight` points at components/connectors by diagram name (pulsing amber
 // outline + optional caption per name) — used by lesson steps.
+// `names` maps a component name to its full name (e.g. AAR → "Aortic arch"):
+// hovering a disc (or tapping it on touch) shows "AAR · Aortic arch" above it.
 export interface DiagramHighlight {
   names: string[];
   labels?: Record<string, string>;
 }
 const props = withDefaults(
-  defineProps<{ toolbar?: boolean; height?: string; minHeight?: string; highlight?: DiagramHighlight | null }>(),
-  { toolbar: true, height: "65vh", minHeight: "480px", highlight: null },
+  defineProps<{
+    toolbar?: boolean;
+    height?: string;
+    minHeight?: string;
+    highlight?: DiagramHighlight | null;
+    names?: Record<string, string> | null;
+  }>(),
+  { toolbar: true, height: "65vh", minHeight: "480px", highlight: null, names: null },
 );
+// `compartments`: the compartments on screen with their label text, after each
+// mount and view change (the lesson legend lists their abbreviations)
+const emit = defineEmits<{ compartments: [list: { name: string; label: string }[]] }>();
+function emitCompartments() {
+  if (adapter) emit("compartments", adapter.shownCompartments());
+}
+
+// the name tooltip: the hovered/tapped component and where to draw it
+const hover = ref<{ name: string; x: number; y: number } | null>(null);
+const hoverText = computed(() => {
+  const h = hover.value;
+  const full = h ? props.names?.[h.name] : undefined;
+  if (!h || !full) return null;
+  const shown = String(adapterLabel(h.name) ?? "").replace(/\s+/g, " ").trim();
+  // a label that already says it (UPPER BODY) needs no tooltip
+  if (shown.toLowerCase() === full.toLowerCase()) return null;
+  return shown ? `${shown} · ${full}` : full;
+});
+let currentDiagram: any = null;
+function adapterLabel(name: string): string | undefined {
+  return currentDiagram?.components?.[name]?.label;
+}
 
 function applyHighlight() {
   adapter?.setHighlight(props.highlight?.names ?? [], props.highlight?.labels ?? {});
@@ -164,7 +194,11 @@ async function mountRenderer(diagram: any) {
   if (!diagram || !el.value) return;
   const { DiagramRenderer } = await import("@/render/DiagramRenderer");
   adapter = new DiagramRenderer(el.value, diagram);
+  currentDiagram = diagram;
   await adapter.init();
+  adapter.setHoverCallback((name, x, y) => {
+    hover.value = name ? { name, x, y } : null;
+  });
   adapter.setSelectCallback((name, comp, kind) => {
     selectedName.value = name;
     selectedKind.value = kind;
@@ -206,12 +240,14 @@ async function mountRenderer(diagram: any) {
   adapter.seedFromModels((modelState.value as any)?.models);
   applyEclsView();
   applyPlacentaView();
+  emitCompartments();
   addRenderer(adapter);
   // publish to the chat/bot pipeline so it can drive diagram edits while mounted
   diagramStore.register(adapter);
 }
 
 function teardown() {
+  hover.value = null;
   if (adapter) {
     diagramStore.unregister(adapter);
     removeRenderer(adapter);
@@ -528,12 +564,21 @@ function download(text: string, name: string) {
       </template>
     </div>
 
-    <div
-      ref="el"
-      data-tour="diagram.stage"
-      class="diagram"
-      :style="{ width: '100%', height: props.height, minHeight: props.minHeight, position: 'relative' }"
-    ></div>
+    <div class="relative">
+      <div
+        ref="el"
+        data-tour="diagram.stage"
+        class="diagram"
+        :style="{ width: '100%', height: props.height, minHeight: props.minHeight, position: 'relative' }"
+      ></div>
+      <div
+        v-if="hover && hoverText && !editMode"
+        class="diagram-name-tip"
+        :style="{ left: `${hover.x}px`, top: `${hover.y}px` }"
+      >
+        {{ hoverText }}
+      </div>
+    </div>
 
     <div v-if="editMode" class="flex items-center gap-2 flex-wrap">
       <span class="flex items-center gap-2" data-tour="diagram.file">
@@ -630,6 +675,20 @@ function download(text: string, name: string) {
 </template>
 
 <style scoped>
+/* the full-name tooltip above a hovered/tapped disc */
+.diagram-name-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 6px));
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 20;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  background: rgb(15 23 42 / 0.92);
+  border: 1px solid rgb(100 116 139 / 0.6);
+  color: #f1f5f9;
+}
 /* Compact inspector: force PrimeVue controls to fill their (narrow) wrappers
    instead of their default intrinsic width, and shrink padding/font. */
 .inspector {

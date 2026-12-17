@@ -1,6 +1,25 @@
 import { defineLesson, type LessonNumeric } from "@/lessons/types";
 import { introSteps } from "@/lessons/_shared/intro";
 
+// The four features of ToF, numbered as in the University of Basel drawings
+const TOF_FEATURES = [
+  { nr: "1", text: { nl: "Infundibulaire stenose", en: "Infundibular stenosis" } },
+  { nr: "2", text: { nl: "Ventrikelseptumdefect", en: "Ventricular septal defect" } },
+  { nr: "3", text: { nl: "Overrijdende aorta", en: "Overriding aorta" } },
+  { nr: "4", text: { nl: "Rechterventrikelhypertrofie", en: "Right ventricular hypertrophy" } },
+];
+
+// chd-diagrams.com asks for this citation (cite page), with the logo kept in the
+// image. CC BY-NC-ND: the PNGs are the site's own files, unchanged.
+const CHD_DIAGRAMS = {
+  text:
+    "Illustration taken from http://www.chd-diagrams.com. Illustrations are licensed under Creative Commons " +
+    "Attribution-NonCommercial-NoDerivatives 4.0 International License by the New Media Center of the University of Basel.",
+  url: "http://www.chd-diagrams.com",
+  licence: "CC BY-NC-ND 4.0",
+  licenceUrl: "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+};
+
 // Beat-averaged flow read-outs from the Monitor (L/min → ml/kg/min), matching
 // the scenario's own configuration.monitors definitions.
 const flow = (label: LessonNumeric["label"], path: string): LessonNumeric => ({
@@ -20,6 +39,33 @@ export default defineLesson({
     en: "Severe form: duct-dependent pulmonary blood flow",
   },
   scenario: "tof_severe",
+  figures: [
+    {
+      // chd-diagrams.com 074_2_leg.png
+      file: "tof_pulmonary_stenosis_cyanotic.png",
+      title: {
+        nl: "Tetralogie van Fallot met valvulaire pulmonaalstenose (cyanotische vorm)",
+        en: "Tetralogy of Fallot with pulmonary valvar stenosis (cyanotic form)",
+      },
+      legend: [...TOF_FEATURES, { nr: "5", text: { nl: "Valvulaire pulmonaalstenose", en: "Valvular pulmonary stenosis" } }],
+      credit: CHD_DIAGRAMS,
+    },
+    {
+      // chd-diagrams.com 078_2_leg.png
+      file: "tof_pulmonary_atresia_cyanotic.png",
+      title: {
+        nl: "Tetralogie van Fallot met pulmonaalatresie (cyanotische vorm)",
+        en: "Tetralogy of Fallot with pulmonary atresia (cyanotic form)",
+      },
+      legend: [
+        ...TOF_FEATURES,
+        { nr: "5", text: { nl: "Pulmonaalatresie", en: "Pulmonary atresia" } },
+        { nr: "6", text: { nl: "Hypoplastische pulmonaalarteriën", en: "Hypoplastic pulmonary arteries" } },
+        { nr: "7", text: { nl: "Open ductus arteriosus", en: "Persistent ductus arteriosus" } },
+      ],
+      credit: CHD_DIAGRAMS,
+    },
+  ],
   controls: ["ductus", "foramen_ovale", "rvot"],
   monitorLanes: ["ecg", "spo2_pre", "spo2_post", "abp"],
   numerics: [

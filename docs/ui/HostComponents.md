@@ -214,7 +214,7 @@ engine's clamping and interlocks. The screen never `setProp`s.
 
 ## Diagram.vue — editor & live re-bind
 
-Optional props: `toolbar?` (default `true`; `false` hides the edit toggle and so every edit affordance, as on the lesson page), `height?` (default `65vh`), `minHeight?` (default `480px`) and `highlight?: { names, labels? }`, which is forwarded to `DiagramRenderer.setHighlight` (lesson pointing).
+Optional props: `toolbar?` (default `true`; `false` hides the edit toggle and so every edit affordance, as on the lesson page), `height?` (default `65vh`), `minHeight?` (default `480px`) `highlight?: { names, labels? }`, which is forwarded to `DiagramRenderer.setHighlight` (lesson pointing), and `names?: Record<name, fullName>`: outside edit mode a hovered (or tapped) compartment with an entry gets a tooltip "label · full name" above its disc, from `DiagramRenderer.setHoverCallback`. It emits `compartments` (`{ name, label }[]` of the discs on screen) after each mount, for the lesson legend's abbreviation list.
 
 The richest host. Pixi is **lazily** imported so it lands in its own chunk:
 

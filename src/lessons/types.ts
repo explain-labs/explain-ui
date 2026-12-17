@@ -86,6 +86,24 @@ export interface LessonReference {
   url?: string;
 }
 
+// Who made a figure and under which licence: shown under it, as the source asks
+// to be cited (e.g. CC BY-NC-ND images, which must be shown unchanged).
+export interface LessonCredit {
+  text: L10n;
+  url?: string; // the source's own site
+  licence?: string; // short licence name, e.g. "CC BY-NC-ND 4.0"
+  licenceUrl?: string;
+}
+
+// A reference drawing on the lesson's Anatomy tab (left column): the image, its
+// numbered legend and the credit.
+export interface LessonFigure {
+  file: string; // file in the lesson's img/ folder
+  title: L10n;
+  legend?: { nr: string; text: L10n }[];
+  credit?: LessonCredit;
+}
+
 export interface LessonStep {
   id: string; // also the markdown file stem: steps/<id>.<lang>.md
   // folder under src/lessons/ holding this step's markdown + images; default is
@@ -170,6 +188,8 @@ export interface Lesson {
   subtitle?: L10n;
   experiments?: ExperimentSpec; // the paper's experiments file (paper companions)
   references?: LessonReference[]; // cited as [n] in the step text
+  // reference drawings, shown on an "Anatomy" tab next to Lesson / Interventions
+  figures?: LessonFigure[];
   scenario: string; // bundled scenario stem in model_definitions/
   lang?: Lang; // language to open in when the reader has not chosen one (default nl; papers en)
   autoRun?: boolean; // start the realtime loop once the model is built (default true)

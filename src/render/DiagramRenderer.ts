@@ -191,6 +191,10 @@ export class DiagramRenderer implements RendererAdapter {
   // fired after a structural edit that changes the animation binding
   // (add/connect/delete/models) so the host can push the diagram to the worker.
   private onChangeCb: (() => void) | null = null;
+  // outside edit mode: the compartment under the mouse (or last tapped), with
+  // the top-centre of its disc in canvas CSS px, for a name tooltip
+  private onHoverCb: ((name: string | null, x: number, y: number) => void) | null = null;
+  private hovered: string | null = null;
   private connectMode = false;
   private connectFrom: string | null = null;
 
@@ -232,6 +236,8 @@ export class DiagramRenderer implements RendererAdapter {
     this.app.stage.on("pointermove", (e: any) => this.onDragMove(e));
     this.app.stage.on("pointerup", () => this.onDragEnd());
     this.app.stage.on("pointerupoutside", () => this.onDragEnd());
+    // a tap on empty canvas hides the name tooltip (taps on a disc stop propagation)
+    this.app.stage.on("pointerdown", () => this.emitHover(null));
 
     this.xOffset = numberOr(settings.xOffset, 0);
     this.yOffset = numberOr(settings.yOffset, 0);
@@ -517,6 +523,12 @@ export class DiagramRenderer implements RendererAdapter {
     sprite.eventMode = "static";
     sprite.cursor = "pointer";
     sprite.on("pointerdown", (e: any) => this.onSpriteDown(name, e));
+    sprite.on("pointerover", (e: any) => {
+      if (e.pointerType === "mouse") this.emitHover(name);
+    });
+    sprite.on("pointerout", (e: any) => {
+      if (e.pointerType === "mouse" && this.hovered === name) this.emitHover(null);
+    });
     this.app!.stage.addChild(sprite);
 
     // caption: a Text that rides above the sprite. label.pos_x/pos_y are pixel
@@ -1131,6 +1143,7 @@ export class DiagramRenderer implements RendererAdapter {
 
   setEditMode(on: boolean) {
     this.editMode = on;
+    if (on) this.emitHover(null);
     if (!on) {
       this.dragging = null;
       this.clearSelection();
@@ -1140,6 +1153,33 @@ export class DiagramRenderer implements RendererAdapter {
 
   setSelectCallback(fn: (name: string | null, comp: any, kind: "comp" | "conn" | null) => void) {
     this.onSelectCb = fn;
+  }
+
+  /** Notified (outside edit mode) when the pointer enters or leaves a compartment,
+   *  or a touch taps one: its name and the top-centre of its disc in canvas CSS px. */
+  setHoverCallback(fn: (name: string | null, x: number, y: number) => void) {
+    this.onHoverCb = fn;
+  }
+
+  /** Compartments currently drawn (hidden device groups left out), with their label text. */
+  shownCompartments(): { name: string; label: string }[] {
+    return Object.entries(this.comps)
+      .filter(([, n]) => n.sprite.visible)
+      .map(([name]) => ({ name, label: String(this.diagram?.components?.[name]?.label ?? "") }));
+  }
+
+  private emitHover(name: string | null) {
+    if (this.editMode && name) return;
+    const node = name ? this.comps[name] : null;
+    if (name && !node?.sprite.visible) name = null;
+    if (name === this.hovered) return;
+    this.hovered = name;
+    if (!name || !node) {
+      this.onHoverCb?.(null, 0, 0);
+      return;
+    }
+    const b = node.sprite.getBounds();
+    this.onHoverCb?.(name, b.x + b.width / 2, b.y);
   }
 
   /** Notified after a structural edit (add/connect/delete/setModels) so the
@@ -1324,7 +1364,12 @@ export class DiagramRenderer implements RendererAdapter {
   }
 
   private onSpriteDown(name: string, e: any) {
-    if (!this.editMode) return;
+    if (!this.editMode) {
+      // touch has no hover: a tap shows the name, a second tap hides it
+      e.stopPropagation?.();
+      if (e.pointerType !== "mouse") this.emitHover(this.hovered === name ? null : name);
+      return;
+    }
     e.stopPropagation?.();
     if (this.connectMode) {
       // first click picks the source, second click creates the connection

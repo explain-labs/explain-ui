@@ -69,6 +69,8 @@ export const UI = {
   signOut: { nl: "Afmelden", en: "Sign out" },
   interventions: { nl: "Interventies", en: "Interventions" },
   lesson: { nl: "Les", en: "Lesson" },
+  anatomy: { nl: "Anatomie", en: "Anatomy" },
+  enlarge: { nl: "Klik voor een grotere afbeelding", en: "Click to enlarge" },
   patient: { nl: "Patiënt", en: "Patient" },
   diagram: { nl: "Diagram", en: "Diagram" },
   ventilator: { nl: "Beademing", en: "Ventilator" },
