@@ -7,6 +7,9 @@ import { satRampCss } from "@/render/diagramConstants";
 // diagram's bottom-left corner. The colour bar samples the renderer's own
 // saturation ramp, so it shows the same gamma curve (mixed blood stays blue).
 const lang = useLessonLang();
+// the diagram's abbreviations with their full names (only those on screen);
+// hovering or tapping a disc shows the same name in a tooltip
+defineProps<{ abbreviations?: { abbr: string; name: string }[] }>();
 const ramp = satRampCss();
 
 const STORAGE_KEY = "explain.lesson.legend";
@@ -18,6 +21,24 @@ function initialOpen(): boolean {
   }
 }
 const open = ref(initialOpen());
+// the abbreviation list starts closed: it is long, and the legend overlays the diagram
+const ABBR_KEY = "explain.lesson.legend.abbr";
+const abbrOpen = ref(readFlag(ABBR_KEY));
+watch(abbrOpen, (v) => writeFlag(ABBR_KEY, v));
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "open";
+  } catch {
+    return false;
+  }
+}
+function writeFlag(key: string, v: boolean) {
+  try {
+    localStorage.setItem(key, v ? "open" : "closed");
+  } catch {
+    /* ignore */
+  }
+}
 watch(open, (v) => {
   try {
     localStorage.setItem(STORAGE_KEY, v ? "open" : "closed");
@@ -35,6 +56,8 @@ const L = {
   dots: { nl: "Stipjes = stroomrichting en -hoeveelheid", en: "Dots = direction and amount of flow" },
   noDots: { nl: "Geen stipjes = geen stroming", en: "No dots = no flow" },
   lines: { nl: "Lijnen = vaten, kleppen, shunts", en: "Lines = vessels, valves, shunts" },
+  abbr: { nl: "Afkortingen", en: "Abbreviations" },
+  abbrHint: { nl: "Of wijs een bolletje aan (tik op een tablet).", en: "Or point at a disc (tap on a tablet)." },
 };
 </script>
 
@@ -80,6 +103,26 @@ const L = {
         <span class="opacity-80">{{ t(L.lines, lang) }}</span>
       </div>
       <span class="opacity-50 text-[10px] pl-8">{{ t(L.noDots, lang) }}</span>
+      <template v-if="abbreviations?.length">
+        <button
+          type="button"
+          class="flex items-center gap-1.5 border-t border-surface-700 pt-1.5 opacity-80 hover:opacity-100"
+          :aria-expanded="abbrOpen"
+          @click="abbrOpen = !abbrOpen"
+        >
+          <span class="font-medium">{{ t(L.abbr, lang) }}</span>
+          <i class="pi ml-auto text-[0.6rem]" :class="abbrOpen ? 'pi-chevron-down' : 'pi-chevron-up'"></i>
+        </button>
+        <template v-if="abbrOpen">
+          <dl class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 max-h-56 overflow-y-auto pr-1">
+            <template v-for="a in abbreviations" :key="a.abbr">
+              <dt class="font-semibold opacity-90">{{ a.abbr }}</dt>
+              <dd class="opacity-80">{{ a.name }}</dd>
+            </template>
+          </dl>
+          <span class="opacity-50 text-[10px]">{{ t(L.abbrHint, lang) }}</span>
+        </template>
+      </template>
     </div>
   </div>
 </template>

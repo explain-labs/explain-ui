@@ -21,6 +21,7 @@ Lessons are **files in this repo**, bundled with the app. The working example is
 | `src/pages/LessonPage.vue` | The page layout |
 | `src/components/lesson/LessonStepPanel.vue` | Step title, markdown, image, action buttons, prev/next |
 | `src/components/lesson/LessonControls.vue` | Renders the lesson's interventions |
+| `src/components/lesson/LessonFiguresPanel.vue` | The **Anatomy** tab: the lesson's `figures`, each with its numbered legend; the credits at the bottom, once per source |
 | `src/utils/markdown.ts` | Shared markdown-it setup (`html:false`, external links in a new tab, lesson image paths) |
 
 ## Adding a lesson
@@ -67,6 +68,7 @@ export default defineLesson({
 | `numerics` | Groups of numeric cards: `{ key, title, collapsed?, parameters: [{ label, props, unit?, factor?, rounding?, weight_based? }] }`. These are the same display rules as `configuration.monitors` (see [Numerics](./Numerics.md)) |
 | `monitorLanes?` | Bedside-monitor lanes (`ecg`, `spo2_pre`, `spo2_post`, `abp`, `resp`, `co2`). Default is the first four |
 | `monitorRanges?` | Fixed y-scales per lane instead of autoscaling, `{ abp: { range: [20, 100], grid: [40, 60, 80] } }`: faint reference lines with labels at the `grid` values. With autoscaling a narrow pulse pressure looked as tall as a normal one |
+| `figures?` | Reference drawings on an **Anatomy** tab beside Lesson / Interventions (shown only when set): `[{ file, title, legend?: [{ nr, text }], credit?: { text, url?, licence?, licenceUrl? } }]`. `file` is in `img/`; a click opens it full size. Put the source's own citation text in `credit.text`, word for word; figures with the same `credit.text` share one citation at the bottom of the tab. Third-party drawings stay unchanged when their licence says so: the ToF drawings come from [chd-diagrams.com](http://www.chd-diagrams.com) (New Media Center, University of Basel) under CC BY-NC-ND 4.0, so they are the site's own PNGs, with the logo kept, used non-commercially, no cropping or relabelling |
 | `layout?` | Page layout beyond the default; see [Layout](#layout) |
 | `steps` | The step sequence |
 
@@ -154,7 +156,7 @@ experiment id and survive step navigation; `restart` abandons a running experime
 | `read-shunts` | Connectors and shunt direction | DA, FO, VSD |
 | `read-monitor` | ECG, pre- vs post-ductal SpO₂ (AA vs AD), post-ductal ABP, and the flow-card sign convention | SpO₂ pre/post lanes and the DA/FO flow cards |
 
-The lesson page also overlays `DiagramLegend.vue` on the diagram. It is collapsible, remembers its state per browser, and its colour bar samples the renderer's own ramp.
+The lesson page also overlays `DiagramLegend.vue` on the diagram. It is collapsible, remembers its state per browser, and its colour bar samples the renderer's own ramp. Under an **Abbreviations** toggle (closed by default, also remembered) it lists the abbreviations on screen (AA, AAR, PV, RUB …) with their full names; hovering a disc, or tapping it on a touch screen, shows the same name in a tooltip ("AAR · Aortic arch"). Both read `src/lessons/diagramLabels.ts`, so a new abbreviated compartment in a lesson scenario needs an entry there (`diagramLabels.test.ts` checks the lesson scenarios). Labels that are already words (UPPER BODY) are left out.
 
 ## Adding an intervention
 
