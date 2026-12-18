@@ -4599,12 +4599,14 @@ the model meets, and the grade of the evidence behind them. It was produced for 
 running the comparison script on the shipped patients (engine `40a3b48`); the counts match the
 deviations documented in the reference pages.
 
+The four term neonates were scored again on 2026-12-18, after their valve timing was recalibrated.
+
 | Patient | Numeric targets | In range | Outside the range (accepted) | Evidence A / B / C |
 |---|---|---|---|---|
 | Term neonate, 72 h | 53 | 53 | – | 30 / 13 / 10 |
-| Term neonate, 1 h | 57 | 53 | LV ejection fraction 69 % (the shunt's volume load); urine output 0.99 mL/kg/h (before the diuresis); ductal left-to-right velocity 0.64 m/s (a wide duct); coronary flow (both ventricles working harder) | 5 / 20 / 32 |
-| Term neonate, 12 h | 60 | 59 | Coronary flow 29 mL/min (range 18–28) | 11 / 16 / 33 |
-| Term neonate, 24 h | 60 | 60 | – | 11 / 16 / 33 |
+| Term neonate, 1 h | 57 | 53 | LV ejection fraction 70 % (the shunt's volume load); LV stroke volume 2.02 mL/kg (just above the limit); urine output 0.98 mL/kg/h (before the diuresis); coronary flow 34 mL/min (both ventricles working harder) | 5 / 20 / 32 |
+| Term neonate, 12 h | 60 | 56 | Coronary flow 30 mL/min (range 18–28); LV ejection fraction 70 % (limit 69); LV stroke volume 1.99 mL/kg and RV end-systolic volume 1.93 mL/kg (both just above the limit) | 11 / 16 / 33 |
+| Term neonate, 24 h | 60 | 57 | Ductal peak velocity 2.63 m/s (limit 2.55); RV end-systolic volume 1.98 mL/kg (limit 1.9); LV stroke volume 1.91 mL/kg (just above the limit) | 11 / 16 / 33 |
 | Tetralogy, pink | 25 | 25 | – | 1 / 9 / 15 |
 | Tetralogy | 23 | 23 | – | 1 / 5 / 17 |
 | Tetralogy, severe | 24 | 24 | – | 0 / 9 / 15 |
@@ -8156,6 +8158,9 @@ BaseModelClass
 | `qrs_time` | s | 0.075 | Ventricular depolarisation (QRS). |
 | `qt_time` | s | 0.4 | QT at 60 bpm (a QTc), from QRS onset; rate-corrected each beat with Bazett, `cqt_time = qt_time·√(60/HR)`. Sets both the ECG QT and how long the ventricles contract. 0.4 in every scenario (neonatal QTc ~0.40 s). |
 | `act_peak` | – | 0.85 | Fraction of the QT at which ventricular activation peaks (end-systole). |
+| `act_peak_rv` | – | 0.0 | The same for the right ventricle; 0 = `act_peak`. |
+| `act_rise` | – | 1.0 | Steepness of the rise to the peak. Below 1 the pressure builds faster early in systole, with the same start and peak time; 1 = the raised cosine. |
+| `em_delay` | s | 0.0 | Electromechanical delay: the atria and the ventricles start to contract this long after the P wave and the QRS onset. The ECG doesn't move. |
 | `relax_frac` | – | 0.06 | Relaxation after end-systole: the activation decays with τ = `relax_frac`·RR (30 ms at 120/min). 0 = a raised-cosine fall to zero at the end of the QT. |
 | `rv_delay` | s | 0.0 | RV activation lag behind the LV; 0 = both together; negative = the LV (and the coronaries) lag the RV by \|`rv_delay`\|. term_neonate_72h uses 0. |
 
@@ -8269,12 +8274,15 @@ BaseModelClass
 7. **Rate measurement** and the `ncc_*` counters advance.
 8. **Activation** (`calc_varying_elastance`):
    ```
-   aaf = sin(π·n_a/N_a)                       N_a = pq_time/dt, while 0 ≤ n_a < N_a
-   x = n_v/N_v                                N_v = cqt_time/dt (the QT includes the QRS)
-   vaf = ½(1 − cos(π·x/p))        for x < p   p = act_peak
+   aaf = sin(π·(n_a − e)/N_a)                 N_a = pq_time/dt, while 0 ≤ n_a − e < N_a;  e = em_delay/dt
+   x = (n_v − e)/N_v                          N_v = cqt_time/dt (the QT includes the QRS)
+   vaf = ½(1 − cos(π·(x/p)^r))    for x < p   p = act_peak,  r = act_rise
        = exp(−(x−p)·cqt_time/τ)  for x ≥ p (cut below 0.005, restarted by the next QRS),  τ = relax_frac·60/HR
-   rvaf = vaf shifted by rv_delay             (rv_delay < 0: vaf is the one shifted, by |rv_delay|)
+   rvaf = vaf shifted by rv_delay             (rv_delay < 0: vaf is the one shifted, by |rv_delay|),
+          with p = act_peak_rv when that is set
    ```
+   During the electromechanical delay (n_v < e) the new contraction hasn't started, so the ventricle goes on relaxing on the previous beat's curve.
+
    A raised cosine that rises to 1 at end-systole (`act_peak` of the QT), so the ventricles eject for most of the QT, then an exponential relaxation that still runs as the ventricle starts to fill (with `relax_frac` 0 a raised cosine back to zero at the end of the QT instead). Heart writes these values to the chambers' `act_factor`:
    - `aaf` → LA, RA (or RAIVCI/RASVC);
    - `vaf` → LV and COR;
@@ -8314,7 +8322,8 @@ Each is applied as a delta to the *shared* persistent layer, so the chamber's fa
 
 - **QT sets both the ECG and the contraction.** With `qt_time` 0.40 the ECG QTc is 0.40 s and the LV ejects for 180 ms in term_neonate_72h at rest (121/min). Until the 2026-10 re-validation QT was 0.25 s and the contraction lasted QRS + QT with a late-peaking `x·sin(πx)` pulse: ejection lasted only 118–131 ms, so peak flows and valve gradients were too high, and lengthening QT alone ate into diastolic filling (term mitral inflow 213 → 104 ms per beat). Counting the QT from QRS onset and the raised-cosine pulse keep filling, EF and output (≤1.4 % change).
 - **Relaxation scales with the beat.** τ = `relax_frac`·RR, so relaxation speeds up with heart rate (the frequency-dependent acceleration of relaxation). A fixed τ was rejected: term output peaked at 150/min and fell to below rest at 210/min, while with τ ∝ RR it rises to ~180/min and plateaus. Sympathetic and drug lusitropy act on the passive stiffness only, not on τ. With the AV-valve inertance ([Resistor](./Resistor.md#inertance-inertance)) relax_frac 0.06 gives term mitral E/A 0.61/0.59 m/s (E/A 1.04); before the relaxation tail and inertance E/A was 1.8–5.4 everywhere.
-- **The same timings at every size.** `pq_time` 0.1, `qrs_time` 0.075, `qt_time` 0.4, `act_peak` 0.85, `relax_frac` 0.06 and `av_delay` 0.0005 are the shipped values; nothing scales them with gestation or weight.
+- **Valve timing settings, so far only in the term neonates (1, 12, 24 and 72 h).** All four use `em_delay` 0.035, `act_rise` 0.75, `act_peak` 0.7735 and `act_peak_rv` 0.7905 (`scripts/_fix_term_valve_timing.mjs`, [TermNeonateReference](./TermNeonateReference.md), [TermTransitionReference](./TermTransitionReference.md)); in every other scenario they are neutral. Without them the term ventricles contract at the QRS onset and the aortic valve opens 12–17 ms earlier at 12 and 24 h than measured (Lindner 1985, [doi](https://doi.org/10.1007/BF02336549): 74 ± 11 ms after the Q wave at 4–8 h, 72 ± 9 at 24–30 h). A delay moves opening and closing together, a steeper rise shortens isovolumic contraction and lengthens ejection, and the RV's peak time sets the split between aortic and pulmonary closure.
+- **The same timings at every size.** `pq_time` 0.1, `qrs_time` 0.075, `qt_time` 0.4, `act_peak` 0.85 (the term neonates 0.7735), `relax_frac` 0.06 and `av_delay` 0.0005 are the shipped values; nothing scales them with gestation or weight.
 - **The AV delay is nearly zero.** The PR interval is essentially `pq_time`, and atrial contraction (the `aaf` pulse) spans the whole PQ interval, ending just as the ventricles activate.
 - **`cardiac_cycle_time` is the activation time, not the RR interval** (≈0.28 s against 0.50 s at term). `Mob` therefore uses its own measured beat interval for the stroke-work O2 cost (since v1.0).
 - **End-diastolic and end-systolic pressures are transmural.** They exclude the pericardial (and thoracic) pressure, which is about −3 to −8 mmHg at term, so they read higher than a catheter's cavity pressure. Transmural is the right quantity for wall stress (`HeartFunction`).
@@ -8518,7 +8527,7 @@ The scaling layers are written by `ModelScaler`, and the `Calibrator` also write
 ## Assumptions and limitations
 
 - **Additive composition.** Large simultaneous effects add linearly. Several large negative terms together can only be stopped by the floor at 0.
-- **The source resistance is a fraction, not a measurement.** `sr_ks` is calibrated per scenario so the ventricle loses a set fraction of its developed pressure at its own peak outflow — LV 13 %, RV 25 % (`scripts/_source_resistance.mjs`). Those fractions are a model choice; what rests on measurement is their order, since Mynard's Table I gives the RV coefficient about five times the LV's. It is re-fit by each generator rather than scaled, because peak outflow per kg is not constant across development.
+- **The source resistance is a fraction, not a measurement.** `sr_ks` is calibrated per scenario so the ventricle loses a set fraction of its developed pressure at its own peak outflow — LV 13 %, RV 25 % (`scripts/_source_resistance.mjs`). The term neonates (1, 12, 24 and 72 h) are the exceptions since 2026-12-18: their RV `sr_ks` is ×1.5, a loss of about 33–35 %, set with the valve timing (`scripts/_fix_term_valve_timing.mjs`). `_make_term_transition.mjs` re-fits to that share; the other generators still land on 25 %. Those fractions are a model choice; what rests on measurement is their order, since Mynard's Table I gives the RV coefficient about five times the LV's. It is re-fit by each generator rather than scaled, because peak outflow per kg is not constant across development.
 - **One ANS signal, all chambers.** The atria and both ventricles get the same `ans_activity` and `ans_sens`.
 - **Quadratic diastolic relation** (see [The diastolic relation](#the-diastolic-relation)): steeper than linear but less steep than the measured power law.
 - **One unstressed volume** for the diastolic and systolic relations (inherited).
@@ -12769,7 +12778,7 @@ D1 runs from the septum to the posterior wall and D2 is perpendicular to it. EI 
 
 Adding a septum to a calibrated heart changes its pressure–volume behaviour: part of each ventricle is now a shared wall. To keep each scenario's calibrated baseline, `scripts/_add_septum.mjs`:
 
-1. runs the scenario without a septum and records 4 beats (volumes, pressures, activation);
+1. runs the scenario without a septum and records 4 beats (volumes, pressures, activation, and the pressure factor of the [source resistance](./HeartChamber.md));
 2. fits four multipliers, LV and RV free-wall `el_max` and `el_k` (`el_min` follows `el_k`), by Levenberg–Marquardt so the same volumes give the same pressures with the septum;
 3. bakes them into `Heart.components.LV`/`RV` and stores them on the IVS as `fw_factors`.
 
@@ -12777,13 +12786,16 @@ The patient therefore looks the same at rest; the interaction shows when the loa
 
 | Scenarios | LV el_max / el_k | RV el_max / el_k |
 |---|---|---|
-| term neonate 1–72 h | ×1.04–1.11 / ×1.01–1.13 | ×0.94–0.99 / ×0.90–0.96 |
+| term neonate 1–72 h | ×1.02–1.11 / ×1.10–1.21 | ×0.94–0.99 / ×0.84–0.92 |
 | adults (female, male, pregnant) | ×1.19–1.20 / ×1.13–1.17 | ×0.88–0.89 / ×0.85–0.87 |
-| ToF family, fetus 24/30/36 wk | ≈ ×1.00 | ≈ ×1.00 |
+| ToF family | ≈ ×1.00 | ≈ ×1.00 |
+| fetus 24/30/36 wk | ×1.00–1.01 / ×0.99–1.13 | ×1.00–1.01 / ×0.90–1.00 |
 
-In the ToFs and fetuses the LV and RV pressures are nearly equal (large VSD, open duct), so the septum carries almost no load. The fit error is below 0.5 mmHg in diastole (1.0 in term_neonate_1h) and 1–4 mmHg on systolic peaks. `probe_vitals` before and after: no vital sign changed its range flag in any scenario, largest change 5%.
+In the ToFs and fetuses the LV and RV pressures are nearly equal (large VSD, open duct), so the septum carries almost no load. The fit error is below 0.5 mmHg in diastole and 1–4 mmHg on systolic peaks (term neonate 1, 12 and 24 h, refitted 2026-12-18: ≤0.35 in diastole, 0.6–1.4 in systole; the fetuses, same date: ≤0.13 and ≤0.42). `probe_vitals` before and after: no vital sign changed its range flag in any scenario, largest change 5%.
 
-`--refit` divides `fw_factors` back out, removes the IVS and fits again. The `_make_*.mjs` generators call `removeSeptum` on their source scenario, so they build exactly as before; run `_add_septum.mjs` on their output.
+`--refit` divides `fw_factors` back out, removes the IVS and fits again. The `_make_*.mjs` generators call `removeSeptum` on their source scenario, so they build exactly as before; run `_add_septum.mjs` on their output, every time: a regenerated scenario has no septum until then.
+
+**The fit has to know the source resistance** (since 2026-12-18). A ventricle with `sr_ks` loses pressure while it ejects. A fit without that loss takes it for a weaker wall: in term_neonate_1h, 12h and 24h it cut the RV `el_max` by 17–20 % and the RV EF from 48 to 43 %.
 
 ### Calibration and validation
 
@@ -14100,6 +14112,7 @@ range a regurgitant jet is timed over at 1→3 and 1→2 m/s), `fo_grad_mean` an
 | 2026-11-05 | Coronary regulation, new in Mob: integral control of `AA_COR.r_factor_ps` on the fractional O2 extraction (held at 0.5523), factor 0.12–2.0 | Rest unchanged. FiO₂ 0.10 no longer collapses; hyperoxia lowers coronary flow to 23 (26 at rest) | Bernstein 1990 (doi:10.1152/ajpheart.1990.258.6.h1856), Fisher 1983, 1984, Sidi 1988; lambs, abstracts only |
 | 2026-11-05 | `Breathing.hvd_max` 0.8 → 0.5, also the code default | FiO₂ 0.10 at 30 min: ventilation +15 % (was −5 %), SaO₂ 58 % (22 %), PaCO₂ 33 (40), lactate 2.1 (10.2). FiO₂ 0.12: SaO₂ 82 % (67 %). FiO₂ 0.15 at 5 min: +5 % (+2 %) | Soliz 1994 (doi:10.1203/00006450-199403000-00007), Suguihara 1994 (doi:10.1203/00006450-199405000-00004), Groner 1997 (doi:10.1016/s0022-3468(97)90413-9); against: Mortola 1992 (doi:10.1164/ajrccm/146.5_pt_1.1206) |
 | 2026-11-05 | Apnoeic bradycardia, now in every scenario: `CR_PO2_HR` → `EF_HR_CHEMO`, gated by the new `Respiration.unventilated`; pO2 range 60–30 mmHg, floor 0.5, model choices | Apnoea: HR 106 at 20 s, 92 at 30 s, 75 at 60 s, 59 at 120 s; 116 at 5 s after 60 s of apnoea, with SaO₂ 77 %. Obstructed airway and ventilator disconnection alike | Henderson-Smart 1986 (doi:10.1136/adc.61.3.227; preterm), Daly 1979 (doi:10.1016/s0140-6736(79)91218-2) |
+| 2026-12-18 | Valve timing (`scripts/_fix_term_valve_timing.mjs`): `Heart.em_delay` 0 → 0.035 s, `act_rise` 1 → 0.75, `act_peak` 0.85 → 0.7735, `act_peak_rv` → 0.7905; RV `sr_ks` ×1.5 | Aortic / pulmonary opening 65 / 48 → 73 / 60 ms; LV / RV ejection 179 / 202 → 184 / 210 ms; isovolumic contraction 75 / 58 → 48 / 35 ms; 53/53 rows before and after; foramen ovale 4.1 → 2.6 mL/kg/min. Not solved: the pulmonary valve still opens 13 ms before the aortic, and RV acceleration time / ejection time is 0.33 | Lindner 1985 ([doi](https://doi.org/10.1007/BF02336549)), interpolated between 24–30 h and 175–190 h; isovolumic contraction 45 ± 11 / 37 ± 9 ms on day 3, Bokiniec 2013 ([doi](https://doi.org/10.5603/KP.2013.0296)), not used in the fit |
 
 ## Open items
 
@@ -14206,7 +14219,8 @@ artery also carries oxygenated aortic blood and reads ~4 points higher at a shun
   in only 30 % at 1 h (Hiraishi 1987), so the duct is wide and unrestrictive.
 - **Direction:** bidirectional in every baby at 1–2 h (Agata 1994, Kang 2016), left-to-right dominant. The
   right-to-left part comes in early systole (Rudolph). Target: right-to-left for 5–30 % of the cycle (van Laere 2018:
-  under 30 % = bidirectional / growing).
+  under 30 % = bidirectional / growing). The model meets the 5–30 %, but its right-to-left part comes in late systole
+  (see [The 1 h scenario](#the-1-h-scenario)).
 - **Velocity:** low in a wide duct. Mandorla 1990: 1.5 ± 0.7 m/s at the first exam; Ha 2018: 1.43 (1.07–1.78) over
   0–12 h.
 - **Shunt volume:** net left-to-right 70 (60–80) mL/kg/min (user decision, 2026-11-06). Drayton 1987 measured 62
@@ -14276,15 +14290,15 @@ The 12 h baby is the same baby as the 72 h scenario (user decision, 2026-11-05).
 ## The 1 h scenario
 
 `model_definitions/term_neonate_1h.json`, generated by `node scripts/_make_term_transition.mjs --age 1 --write` from
-`term_neonate_72h` (built 2026-11-09), with the same generator and re-anchoring as the 12 h and 24 h scenarios, and
-six levers more.
+`term_neonate_72h` (built 2026-11-09, recalibrated 2026-12-18 on the dynamic heart valves, then given its [septum](./Septum.md) with `node scripts/_add_septum.mjs`), with the same generator and re-anchoring as the 12 h and 24 h scenarios, and
+five levers more.
 
 | Lever | 1 h | Why |
 |---|---|---|
 | Duct | 4.85 mm (aortic end 5.3 mm) | Agata 5.1 at 1 h, Kang 4.6 at 2 h: wide and unrestrictive |
-| Pulmonary resistance (and `Shunts.ips_res` alike) | ×1.6 | net left-to-right shunt ~70 (grid ×1.4 / ×1.6) |
-| `Heart.rv_delay` | −35 ms (the RV activates first) | early-systolic right-to-left, then left-to-right (Rudolph); without it the right-to-left part fell in late systole |
-| RV contractility (`el_max`) | ×1.5 | RV EF 47 against the near-systemic PA |
+| Pulmonary resistance (and `Shunts.ips_res` alike) | ×1.5 (was ×1.6) | net left-to-right shunt and PA pressure: with the dynamic valves and the ventricular source resistance, ×1.6 put the PA pressures above their reference means and the shunt below 60 |
+| `Heart.rv_delay` | 0 (was −35 ms; user decision, 2026-12-17) | not a lever any more: on day 1 the aortic valve normally opens first (Yoshida 1983, Riggs 1977, Miyazaki 1992; see [Heart](./Heart.md)). The −35 ms gave early-systolic right-to-left flow, but by shifting the whole ventricle, with a reversed A2–P2 split of −33 ms |
+| RV contractility (`el_max`) | ×1.7 (was ×1.5) | RV EF ~48 against the near-systemic PA, now that the source resistance also loads the RV |
 | Heart rate reference | ×1.13 | HR 133 (Agata ×1.225, Tveiten ×1.04) |
 | Blood volume / haemoglobin | ×1.039 / ÷1.039 | the same red cell mass in the plasma of the placental transfusion (Nelle) |
 | Lactate / unmeasured anions | 2.2 / +1.8 mmol/L | the acidosis of birth: BE −5 (textbook exception), lactate GLOW |
@@ -14292,31 +14306,46 @@ six levers more.
 | Alveolar unstressed volume | ×0.85 | lung liquid not yet cleared (Lee 1999); compliance unchanged |
 | `Kidneys.kf` / `resp_q` | ×0.6 / 0.908 | GFR (Smeets, nearest), RQ (Zoppi 6 h) |
 | Baroreflex target while settling | MAP 52.1 | Taiwo ×0.898 |
+| RV source resistance | 33.5 % of its pressure at peak outflow (was 25 %) | ×1.5, with the valve timing, as at 72 h |
+
+**Valve timing** (2026-12-18, user decision): the same `Heart` settings as term_neonate_72h (`em_delay` 0.035 s, `act_rise` 0.75, `act_peak` 0.7735, `act_peak_rv` 0.7905) and RV `sr_ks` ×1.5, written by `scripts/_fix_term_valve_timing.mjs`; the generator takes the settings over from 72 h. Nothing was measured at 1 h, so the last column is only a guide.
+
+| ms | Before | Now | Measured, older babies |
+|---|---|---|---|
+| Aortic / pulmonary valve opens after the QRS onset | 54 / 70 | 65 / 78 | 74 ± 11 / 80 ± 9 (Lindner 1985, 4–8 h, [doi](https://doi.org/10.1007/BF02336549)) |
+| LV / RV ejection | 173 / 162 | 177 / 176 | 186 ± 16 / 190 ± 13 (Lindner) |
+| LV / RV isovolumic contraction | 63 / 70 | 41 / 46 | 45 ± 11 / 37 ± 9 (Bokiniec 2013, day 3, [doi](https://doi.org/10.5603/KP.2013.0296)) |
 
 **The duct at 1 h in the model:**
-- Net 69.6 mL/kg/min left-to-right, right-to-left for 9.2 % of the beat.
-- One beat: a right-to-left jet of ~0.95 m/s just after the RV starts ejecting (~180–220 ms after atrial
-  activation), then left-to-right through late systole and diastole, peak ~0.65 m/s.
-- `probe_pda`: "bidirectional", and the signature (systolic right-to-left / diastolic left-to-right) is confirmed.
-- Across the three ages the duct goes from wide and bidirectional (1 h) to a closing left-to-right jet of 1.9 m/s
-  (12 h) and 2.4 m/s (24 h).
+- Net 76.5 mL/kg/min left-to-right, right-to-left for 17 % of the beat.
+- One beat, timed from the QRS onset: left-to-right through early systole with a peak of 1.17 m/s at
+  ~120 ms, right-to-left (to −0.37 m/s) in **late systole** from ~175 to ~255 ms, then slow left-to-right flow
+  (~0.2 m/s) through diastole.
+- Cause: the aortic valve opens ~13 ms before the pulmonary valve (65 against 78 ms), so aortic
+  pressure rises first and PA pressure exceeds it only late in ejection.
+- `probe_pda`: "bidirectional", but its signature (systolic right-to-left / diastolic left-to-right) is **not met**,
+  because the systolic peak is left-to-right. **Known limitation:** the early-systolic right-to-left flow in the
+  literature (Rudolph) is not reproduced.
+- Across the three ages the duct goes from wide and bidirectional (1 h) to a closing left-to-right jet of 2.1 m/s
+  (12 h) and 2.6 m/s (24 h).
 
-**Result.** All numeric targets are in range except four accepted deviations (user, 2026-11-09; notes in the JSON):
-- **Accepted:** LV EF 69.3 (volume load of the shunt), urine 0.99 (before the diuresis), left-to-right peak velocity 0.64 (a wide duct), coronary flow 32.1 (both ventricles working harder).
-- HR 133.9, BP 72.0/42.1 (MAP 52.1), PA 69.0/42.0 (mean 51.0), CVP 1.64 (Siassi 1980, exception)
-- LV output 262.2, RV output 202.1, RV EF 47.5, SVC 77.0, descending aorta 104.7
-- pH 7.333, pCO2 38.1, BE -5.03, lactate 2.19, SpO2 97.1, right-heart SvO2 76.4
-- Hct 47.4, blood volume 87.0, FRC 27.2, GFR 21.9
+**Result (2026-12-18, `probe_term_reference`, settle 180 s).** 53 of the 57 numeric targets are in range:
+- **Accepted** (user, 2026-11-09; notes in the JSON): LV EF 70.3 (volume load of the shunt), urine 0.98 (before the diuresis), coronary flow 33.5 (both ventricles working harder). The fourth, the left-to-right peak velocity, is now in range (1.17 m/s; it was 0.64).
+- **New with the valve timing:** LV stroke volume 2.02 mL/kg (1.56–2.12 by range, but just over 2 SD above the mean).
+- HR 135.0, BP 69.1/42.4 (MAP 51.3), PA 68.7/41.8 (mean 50.8), CVP 1.58 (Siassi 1980, exception)
+- LV output 266, RV output 203, RV EF 46.8, SVC 77.4, descending aorta 103
+- pH 7.33, pCO2 38.3, BE -5.04, lactate 2.19, SpO2 97.2, right-heart SvO2 76.7
+- Hct 47.4, blood volume 87.1, FRC 27.1, GFR 21.8
 
-**Checks (2026-11-09):**
-- **Drift:** loaded, it holds for 10 min (MAP 52.1, HR 133.9, PA mean 51.0, pH 7.333, BE −5.03 → −5.04), with the usual first-minute HR transient (~144).
+**Checks (2026-12-18):**
+- **Drift:** loaded, it holds for 15 min (time-averaged MAP 56.9, HR 135.3, PA mean 55.3, pH 7.331), without the first-minute HR transient of the earlier version.
 - **Respiratory battery:** 24/24, class `term_1h`: the term targets with the 1 h gases (pH 7.27–7.37, pCO2 31–41).
 - **`probe_vitals`:** clean. Its age row below 6 h holds this page's 1 h PAP, CVP and gas ranges.
 
 ## The 12 h scenario
 
 `model_definitions/term_neonate_12h.json`, generated by `node scripts/_make_term_transition.mjs --age 12 --write` from
-`term_neonate_72h` (built 2026-11-05). The generator applies the levers to the live 72 h baby, lets it settle,
+`term_neonate_72h` (built 2026-11-05, recalibrated 2026-12-18 on the dynamic heart valves, then given its [septum](./Septum.md) with `node scripts/_add_septum.mjs`). The generator applies the levers to the live 72 h baby, lets it settle,
 re-anchors every controller to the new resting state, bakes the scaling layer and saves at a heartbeat, so the
 scenario holds its state when loaded (see the generator's header for the controller inventory). The brain's
 CO2/O2 references, the coronary extraction and the renal autoregulation set-points keep their 72 h values
@@ -14326,66 +14355,91 @@ CO2/O2 references, the coronary extraction and the renal autoregulation set-poin
 |---|---|---|
 | Duct | effective pulmonary end 1.6 mm (aortic ampulla 3 mm, constriction 2 mm, Cd 0.9) | the shunt target (25–47) and a closing spectrum; at Kang's 2.47 mm the model carried ~106 |
 | Pulmonary resistance (and `Shunts.ips_res` alike) | ×1.5 | PA pressure (Kang ×1.62 on the mean) |
-| RV contractility (`el_max`) | ×1.3 | the transitional RV still ejects against the raised PVR (the 72 h RV fell to EF ~40 % and output ~173); LV unchanged (Ha 2018: EF flat) |
+| RV contractility (`el_max`) | ×1.4 (was ×1.3) | the transitional RV still ejects against the raised PVR (the 72 h RV fell to EF ~40 % and output ~173), and now also against its source resistance; LV unchanged (Ha 2018: EF flat) |
 | `Kidneys.kf` | ×0.6 | GFR on day 1 (Smeets ×0.653) |
 | `Metabolism.resp_q` | 0.889 | RQ before milk (Zoppi ×1.045) |
 | Baroreflex target while settling | MAP 55.4 (time-averaged equivalent) | Taiwo ×0.955 |
+| RV source resistance | 34 % of its pressure at peak outflow (was 25 %) | ×1.5, with the valve timing, as at 72 h |
+
+**Valve timing** (2026-12-18, user decision): the same `Heart` settings as term_neonate_72h (`em_delay` 0.035 s, `act_rise` 0.75, `act_peak` 0.7735, `act_peak_rv` 0.7905) and RV `sr_ks` ×1.5, written by `scripts/_fix_term_valve_timing.mjs`; the generator takes the settings over from 72 h.
+
+| ms | Before | Now | Measured |
+|---|---|---|---|
+| Aortic / pulmonary valve opens after the QRS onset | 57 / 68 | 67 / 75 | 74 ± 11 / 80 ± 9 (Lindner 1985, 4–8 h, [doi](https://doi.org/10.1007/BF02336549)) |
+| LV / RV ejection | 182 / 176 | 186 / 188 | 186 ± 16 / 190 ± 13 (Lindner) |
+| LV / RV isovolumic contraction | 69 / 77 | 44 / 50 | 45 ± 11 / 37 ± 9 (Bokiniec 2013, day 3, [doi](https://doi.org/10.5603/KP.2013.0296)) |
+
+A 40 ms delay fits these opening times better still, but Lindner's babies were younger and one set of settings for all ages was preferred.
 
 **Lessons from the build:**
 - A longer constriction segment has no effect on the shunt: the jet at the narrowest point limits it.
 - More global contractility fixes MAP and SVC flow but pushes the LV EF to 71–73 %, against Ha's flat EF.
 - Raising PVR to ×2.0 brings PA diastolic pressure close to aortic, so the spectrum turns pulsatile.
 
-**Result.** All numeric targets are in range except coronary flow (accepted, see the JSON note):
-- HR 121.4, BP 72.2/43.2 (MAP 52.9), PA 62.8/34.5 (mean 44.0)
-- LV output 227.7, RV output 193.1, LV EF 68.4, RV EF 48.5
-- SVC 77.6, descending aorta 99.4
-- duct 43.7 mL/kg/min left-to-right, peak 1.89 / end-diastolic 1.21 m/s (ratio 1.56, closing), right-to-left 0.0 % of the beat
-- foramen ovale 8.6 left-to-right
-- SpO2 96.9, right-heart SvO2 77.0, pH 7.350, pCO2 40.7, BE -2.74
-- GFR 22.7, urine 1.02
+**Result (2026-12-18, `probe_term_reference`, settle 180 s).** 56 of the 60 numeric targets are in range:
+- **Out of range:** coronary flow 29.7 (18–28; accepted, see the JSON note), LV EF 69.6 (55.4–68.7), RV end-systolic volume 1.93 mL/kg (1.1–1.9) and LV stroke volume 1.99 mL/kg (1.50–2.03 by range, but more than 2 SD above the mean). The stroke volume is EDV − ESV, which includes the closing backflow of the aortic valve; from the output it is 1.90.
+- HR 121.2, BP 74.4/43.1 (MAP 53.5), PA 62.8/35.2 (mean 44.4)
+- LV output 231, RV output 195, RV EF 47.0
+- SVC 79.0, descending aorta 101
+- duct 44.2 mL/kg/min left-to-right, peak 2.13 / end-diastolic 1.11 m/s (ratio 1.93, closing), right-to-left 0.0 % of the beat
+- foramen ovale 7.9 left-to-right
+- SpO2 96.9, right-heart SvO2 77.2, pH 7.35, pCO2 40.7, BE -2.78
+- GFR 22.6, urine 1.02
 
-**Checks (2026-11-05):**
-- **Drift:** loaded, it holds for 10 min (MAP 52.9, HR 121.4, PA mean 44.0, pCO2 40.7; BE −2.72 → −2.79). The first minute after loading reads HR ~133; `term_neonate_72h` shows the same load transient (129).
-- **Respiratory battery:** 24/24 (`validate_respiratory`, class `term`: its breathing and gas targets are the 72 h ones).
-- **`probe_vitals`:** clean. Its neonate PAP ranges follow the scenario's age, with a 12 h row from Kang (`NEONATE_PAP_BY_AGE` in `scripts/_probe.mjs`). With the duct open it judges SvO2 at the right heart (77.0); the PA value (80.3) is printed unflagged.
+**Checks (2026-12-18):**
+- **Drift:** loaded, it holds for 15 min (time-averaged MAP 58.8, HR 121.5, PA mean 48.4, pH 7.353 → 7.348), without the first-minute HR transient of the earlier version.
+- **Respiratory battery:** 23/24 (`validate_respiratory`, class `term`: its breathing and gas targets are the 72 h ones). The one miss is the resting pH, 7.349 against a floor of 7.35.
+- **`probe_vitals`:** clean. Its neonate PAP ranges follow the scenario's age, with a 12 h row from Kang (`NEONATE_PAP_BY_AGE` in `scripts/_probe.mjs`). With the duct open it judges SvO2 at the right heart (77.1); the PA value (80.4) is printed unflagged.
 
 ## The 24 h scenario
 
 `model_definitions/term_neonate_24h.json`, generated by `node scripts/_make_term_transition.mjs --age 24 --write` from
-`term_neonate_72h` (built 2026-11-06), with the same generator, re-anchoring and kept 72 h references as the 12 h
+`term_neonate_72h` (built 2026-11-06, recalibrated 2026-12-18 on the dynamic heart valves, then given its [septum](./Septum.md) with `node scripts/_add_septum.mjs`), with the same generator, re-anchoring and kept 72 h references as the 12 h
 scenario.
 
 | Lever | 24 h | 12 h | Why |
 |---|---|---|---|
 | Duct (effective pulmonary end) | 1.1 mm | 1.6 mm | shunt in range (32; target 20, 10–35) inside Kang's range (1.89 ± 0.41) |
-| Pulmonary resistance (and `Shunts.ips_res` alike) | ×1.2 | ×1.5 | PA mean 34.4 (Kang 24 h) |
-| RV contractility (`el_max`) | ×1.15 | ×1.3 | between 72 h and 12 h: RV output ~203, RV EF ~51 |
+| Pulmonary resistance (and `Shunts.ips_res` alike) | ×1.3 (was ×1.2) | ×1.5 | keeps the duct peak velocity under 2.55 m/s with the dynamic valves; PA mean 35.6, Kang 34.4 at 24 h |
+| RV contractility (`el_max`) | ×1.15 | ×1.4 | between 72 h and 12 h: RV output ~194, RV EF ~48 |
 | `Kidneys.kf` | ×0.6 | ×0.6 | GFR on day 1 (Smeets 19.6 at 24 h) |
 | `Metabolism.resp_q` | 0.864 | 0.889 | Zoppi ×1.017 |
 | Baroreflex target while settling | MAP 56.5 | 55.4 | Taiwo ×0.974 |
+| RV source resistance | 33.5 % of its pressure at peak outflow | 34 % | ×1.5, with the valve timing, as at 72 h |
+
+**Valve timing** (2026-12-18, user decision): the same `Heart` settings as term_neonate_72h (`em_delay` 0.035 s, `act_rise` 0.75, `act_peak` 0.7735, `act_peak_rv` 0.7905) and RV `sr_ks` ×1.5, written by `scripts/_fix_term_valve_timing.mjs`; the generator takes the settings over from 72 h.
+
+| ms | Before | Now | Measured |
+|---|---|---|---|
+| Aortic / pulmonary valve opens after the QRS onset | 60 / 63 | 69 / 71 | 72 ± 9 / 68 ± 9 (Lindner 1985, 24–30 h, [doi](https://doi.org/10.1007/BF02336549)) |
+| LV / RV ejection | 181 / 183 | 185 / 194 | 184 ± 16 / 201 ± 16 (Lindner) |
+| LV / RV isovolumic contraction | 70 / 74 | 45 / 48 | 45 ± 11 / 37 ± 9 (Bokiniec 2013, day 3, [doi](https://doi.org/10.5603/KP.2013.0296)) |
+
+A stronger RV (×1.12), a weaker LV (×0.92) and ×1.1 pulmonary resistance on top brought the duct peak back to 2.42 m/s, but raised the mean PA pressure to 38.7 mmHg (Kang 34.4) and were not used.
 
 **How the duct was chosen** (user decision 2026-11-06): a grid of 0.9–1.22 mm × PVR 1.2/1.3 put every
 combination's Doppler in range. 0.9 mm / ×1.3 hit the shunt target (22) but lies below Kang's range (it matches
-Ha's 24–36 h median, 0.92 mm). 1.1 mm / ×1.2 left no row out of range.
+Ha's 24–36 h median, 0.92 mm). 1.1 mm / ×1.2 left no row out of range. The dynamic valves raised the peak velocity,
+so PVR went to ×1.3 at the same 1.1 mm (user decision 2026-12-17).
 
-**Result.** Every numeric target is in range:
-- HR 121.0, BP 74.1/45.0 (MAP 54.7), PA 51.1/26.1 (mean 34.4)
-- LV output 224.9, RV output 202.9, LV EF 67.5, RV EF 50.8
-- SVC 79.7, descending aorta 104.7
-- duct 32.3 mL/kg/min left-to-right, peak 2.41 / end-diastolic 2.03 m/s (ratio 1.19, restrictive / closing), no right-to-left flow
-- foramen ovale 9.1 left-to-right
-- SpO2 96.9, right-heart SvO2 77.7, pH 7.353, pCO2 40.4, BE -2.69
-- GFR 23.1, urine 1.04, coronary flow 27.8
+**Result (2026-12-18, `probe_term_reference`, settle 180 s).** 57 of the 60 numeric targets are in range. The others are just outside: duct peak velocity 2.63 m/s (1.5–2.55), RV end-systolic volume 1.98 mL/kg (1.1–1.9) and LV stroke volume 1.91 mL/kg (mean + 2 SD 1.90).
+- HR 120.1, BP 74.6/44.0 (MAP 54.2), PA 51.9/27.2 (mean 35.4)
+- LV output 221, RV output 194, LV EF 68.6, RV EF 46.2
+- SVC 79.4, descending aorta 103
+- duct 31.0 mL/kg/min left-to-right, peak 2.63 / end-diastolic 1.92 m/s (ratio 1.37, restrictive / closing), no right-to-left flow
+- foramen ovale 4.0 left-to-right
+- SpO2 96.8, right-heart SvO2 77.0, pH 7.35, pCO2 40.2, BE -2.74
+- GFR 22.8, urine 1.03
 
-From 12 to 24 h the jet speeds up (1.89 → 2.40 m/s) and diastolic flow rises (1.21 → 2.06 m/s) as the duct closes.
-That is the course Ha 2018 (2.02 → 2.27 m/s) and Mandorla 1990 (2.3 m/s before closure) describe. Off the mean but
-in range: PA systolic/diastolic (51/26 vs 44/20), LV output (225 vs 207), SVC (80 vs 86), MAP (54.7 vs 56.5).
+From 12 to 24 h the jet speeds up (2.13 → 2.63 m/s) and the end-diastolic velocity rises (1.11 → 1.92 m/s) as the duct
+closes. That is the course Ha 2018 (2.02 → 2.27 m/s) and Mandorla 1990 (2.3 m/s before closure) describe. The 24 h peak
+sits just above its range (1.5–2.55). Off the mean but in range: PA systolic/diastolic (52/27 vs 44/20), LV output
+(221 vs 207), SVC (80 vs 86), MAP (54.2 vs 56.5).
 
-**Checks (2026-11-06):**
-- **Drift:** loaded, it holds for 10 min (MAP 54.6, HR 121.0, PA mean 34.4, pCO2 40.4; BE −2.67 → −2.73), with the same first-minute HR transient as the other term babies (~133).
-- **Respiratory battery:** 24/24, class `term_24h`: the term targets with a static compliance floor of 0.95 (user decision 2026-11-06). The lung, unchanged from 72 h, reads 1.005 at 72 and 12 h and 0.998 at 24 h; compliance is lower on day 0–1 (Lødrup Carlsen 1993, direction).
-- **`probe_vitals`:** clean (PAP row 18–36 h, right-heart SvO2 77.7).
+**Checks (2026-12-18):**
+- **Drift:** loaded, it holds for 15 min (time-averaged MAP 59.4 → 59.3, HR 120.5, PA mean 39.1, pH 7.353 → 7.352), without the first-minute HR transient of the earlier version.
+- **Respiratory battery:** 24/24, class `term_24h`: the term targets with a static compliance floor of 0.95 (user decision 2026-11-06). The lung, unchanged from 72 h, read 1.005 at 72 and 12 h and 0.998 at 24 h when the floor was set (1.014 at 12 h and 1.009 at 24 h on 2026-12-18); compliance is lower on day 0–1 (Lødrup Carlsen 1993, direction).
+- **`probe_vitals`:** clean (PAP row 18–36 h, right-heart SvO2 77.0).
 
 ## Reference values
 
@@ -14795,7 +14849,7 @@ BaseModelClass
 
 | Property | Unit | Default | Description |
 |---|---|---|---|
-| `act_factor` | – | 0.0 | Activation, 0 (relaxed) to 1 (fully contracted). Written every step by `Heart`: `aaf` for the atria, `vaf` for the LV and the coronaries, `rvaf` for the RV (equal to `vaf` unless `Heart.rv_delay` is set). A saved value is overwritten on the first step. |
+| `act_factor` | – | 0.0 | Activation, 0 (relaxed) to 1 (fully contracted). Written every step by `Heart`: `aaf` for the atria, `vaf` for the LV and the coronaries, `rvaf` for the RV (equal to `vaf` unless `Heart.rv_delay` or `Heart.act_peak_rv` is set). A saved value is overwritten on the first step. |
 | `pres_ext` | mmHg | 0.0 | External pressure for this step (the `PERICARDIUM` container), reset after use. |
 
 ## Calculation
@@ -16606,6 +16660,8 @@ unless that section says otherwise.
   `scripts/reference/_build_fetus_reference.py [--ga 24|30|36]`.
 - **Generator:** `node scripts/_make_fetus.mjs --ga 24|30|36 [--write | --out FILE] [--set LEVER=value ...]` (about 2.5 min
   at 24 weeks, longer for the heavier fetuses).
+- **Septum:** the generator builds without an interventricular septum. Add it to every regenerated fetus with
+  `node scripts/_add_septum.mjs fetus_24wk fetus_30wk fetus_36wk` (see [Septum](./Septum.md)).
 - **Check:** `node scripts/probe_term_reference.mjs fetus_<ga>wk --ref scripts/reference/fetus_<ga>wk.json [--file FILE]`.
 
 The earlier fetal scenarios (`fetus_25wk`, `fetus_30wk`, `fetus_term`, 2026-10-19) were removed on 2026-10-25 so they could

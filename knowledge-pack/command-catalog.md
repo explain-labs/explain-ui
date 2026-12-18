@@ -24,7 +24,7 @@ Rules of thumb:
   compose with interventions and weight-scaling. E.g. stiffer LV → `LV.el_max_factor_ps` 1.3.
 - Only fields listed here are accepted; readonly measured-outputs and structural wiring are omitted.
 
-Snapshot: **45 model_types**, **522 settable params**, **53 functions**
+Snapshot: **45 model_types**, **525 settable params**, **53 functions**
 (+ 71 Guided commands, 7 diagram actions). Regenerate with `node scripts/build_command_catalog.mjs`.
 
 ---
@@ -413,6 +413,9 @@ _setProp_:
 - `vt_rate` — ventricular tachycardia rate (bpm) (number, bpm, range 120–300) _(extra)_
 - `av_delay` — av delay time (ms) (number, ms, range 0.5–10) _(extra)_
 - `rv_delay` — RV activation delay (ms; < 0: LV lags) (number, ms; < 0: LV lags, range -60–40) _(extra)_
+- `em_delay` — electromechanical delay (ms) (number, ms, range 0–80) _(extra)_
+- `act_rise` — steepness of the pressure rise (1 = standard, < 1: steeper) (number, 1 = standard, < 1: steeper, range 0.5–1.5) _(extra)_
+- `act_peak_rv` — RV peak time (fraction of QT; 0 = same as LV) (number, fraction of QT; 0 = same as LV, range 0–0.95) _(extra)_
 - `p_amp` — ECG P amplitude (mV) (number, mV, range -5–5) _(extra)_
 - `q_amp` — ECG Q amplitude (mV) (number, mV, range -5–5) _(extra)_
 - `r_amp` — ECG R amplitude (mV) (number, mV, range -5–5) _(extra)_

@@ -2879,6 +2879,45 @@ export const MODEL_INTERFACES: Record<string, InterfaceField[]> = {
       "edit_mode": "extra"
     },
     {
+      "caption": "electromechanical delay (ms)",
+      "target": "em_delay",
+      "type": "number",
+      "delta": 1,
+      "factor": 1000,
+      "rounding": 0,
+      "ll": 0,
+      "ul": 80,
+      "readonly": false,
+      "build_prop": true,
+      "edit_mode": "extra"
+    },
+    {
+      "caption": "steepness of the pressure rise (1 = standard, < 1: steeper)",
+      "target": "act_rise",
+      "type": "number",
+      "delta": 0.05,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0.5,
+      "ul": 1.5,
+      "readonly": false,
+      "build_prop": true,
+      "edit_mode": "extra"
+    },
+    {
+      "caption": "RV peak time (fraction of QT; 0 = same as LV)",
+      "target": "act_peak_rv",
+      "type": "number",
+      "delta": 0.01,
+      "factor": 1,
+      "rounding": 3,
+      "ll": 0,
+      "ul": 0.95,
+      "readonly": false,
+      "build_prop": true,
+      "edit_mode": "extra"
+    },
+    {
       "caption": "ECG P amplitude (mV)",
       "target": "p_amp",
       "type": "number",
