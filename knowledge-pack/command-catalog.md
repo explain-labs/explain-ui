@@ -24,7 +24,7 @@ Rules of thumb:
   compose with interventions and weight-scaling. E.g. stiffer LV → `LV.el_max_factor_ps` 1.3.
 - Only fields listed here are accepted; readonly measured-outputs and structural wiring are omitted.
 
-Snapshot: **45 model_types**, **514 settable params**, **53 functions**
+Snapshot: **45 model_types**, **522 settable params**, **53 functions**
 (+ 71 Guided commands, 7 diagram actions). Regenerate with `node scripts/build_command_catalog.mjs`.
 
 ---
@@ -472,9 +472,17 @@ _setProp_:
 - `r_k` — non linear resistance coefficient (number)
 - `comp_from` — comp from (list, one of BloodCapacitance/BloodTimeVaryingElastance/BloodVessel/HeartChamber/GasCapacitance)
 - `comp_to` — comp to (list, one of BloodCapacitance/BloodTimeVaryingElastance/BloodVessel/HeartChamber/GasCapacitance)
+- `diameter` — annulus diameter (mm), 0 = simple one-way valve (number, mm, range ≥0)
+- `open_frac` — open orifice as a fraction of the annulus area (stenosis < 1) (number, stenosis < 1, range 0–1)
+- `a_min_frac` — leak area as a fraction of the open orifice (regurgitation > 0) (number, regurgitation > 0, range 0–1)
 - `mix_flow` — mixing exchange without net flow (L/s) (number, L/s, range ≥0) _(advanced)_
+- `k_vo` — leaflet opening rate (1/(Pa.s)) (number, 1/(Pa.s, range ≥0) _(advanced)_
+- `k_vc` — leaflet closing rate (1/(Pa.s)) (number, 1/(Pa.s, range ≥0) _(advanced)_
+- `l_eff` — length of the blood column moved with the leaflets (m) (number, m, range ≥0) _(advanced)_
+- `r_visc` — viscous resistance in series with the orifice (number, range ≥0) _(advanced)_
 - `r_factor_ps` — resistance factor (factor)
 - `r_k_factor_ps` — non linear resistance coefficient factor (factor)
+- `diameter_factor_ps` — annulus diameter factor (factor)
 
 ### Hormones
 
