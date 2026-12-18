@@ -8266,7 +8266,7 @@ BaseModelClass
    - **SA firing** (every `60/HR` s while `sa_node_enabled`) starts the PQ interval and the atrial activation (`ncc_atrial = −1`). The SA timer is not saved: after a load the node fires on the first step. (It used to wait a whole interval, which skipped one beat after every load: term MAP 61 → 53 mmHg for ~2 s, enough to set the brain autoregulation ringing.)
    - **After PQ**, the AV delay runs.
    - **After the AV delay**, the ventricles are activated if they aren't refractory and `av_block_mode` lets this beat through.
-   - **After the QRS** comes the QT; the ventricles are refractory until it ends.
+   - **After the QRS** comes the rest of the QT. The ventricles are refractory from the start of the QRS to the end of the QT, so an impulse that arrives in between (a sinus beat during ventricular tachycardia) is lost.
 5. **Escape / ectopic pacemaker.**
    - If the ventricles have been quiet for `60 / vent_escape_rate` (or `60 / vt_rate` in `vt` mode) and aren't refractory, they fire on their own. At normal rates conducted beats always come first, so the escape pacemaker only appears when conduction fails.
    - A pending PVC fires `pvc_coupling` after `trigger_pvc()`.
