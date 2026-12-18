@@ -11202,7 +11202,7 @@ Absolute values from other cohorts are cross-checks only; absolute targets only 
    baroreflex fold, heart rate and systemic resistance nudged back to their targets, the baroreflex re-anchored once more
    at that state, and a last heart-rate-only nudge (the folded reflex had baked in a few bpm of braking and let the
    pressure drift: 24-wk MAP 81.5 instead of 78); the brain references captured last.
-4. **Display:** a placenta node (`PL`) beside the uterus, uterus/placenta discs at 0.6 of their natural size, `fUT`/`fPL`
+4. **Display:** a placenta node (`PL`) beside the uterus, uterus/placenta discs at 0.5 of their natural size, `fUT`/`fPL`
    read-outs on the circulation panels.
 
 **Validation:**
