@@ -1,12 +1,18 @@
 import type { L10n } from "@/lessons/i18n";
 import type { Op } from "@/lessons/types";
-import { orifice_b } from "@explain/helpers/Orifice";
 
 // Registry of lesson interventions. A lesson lists the ids it offers in
 // `controls`; LessonControls renders them and useLesson applies them. Adding a
 // new intervention (PGE1, FiO₂, knee-chest, tet spell, …) means adding one
 // entry here, then naming its id in a lesson. Check every engine path against
 // the lesson's scenario first (Model editor, or modelState in the console).
+
+// The RVOT of the tetralogy scenarios as a fraction of the pulmonary annulus area: an effective
+// orifice diameter (valve and infundibulum lumped) through a discharge coefficient of 0.7, over the
+// term pulmonary annulus the ToF babies are built from. Mirrors scripts/_make_tof.mjs in the engine.
+const PV_ANNULUS_MM = 8.9;
+const RVOT_CD = 0.7;
+const rvotOpenFrac = (mm: number) => RVOT_CD * (mm / PV_ANNULUS_MM) ** 2;
 
 // "baseline" = the value in the loaded scenario file, so "open" returns a duct
 // to however open that scenario had it.
@@ -127,10 +133,12 @@ export const INTERVENTIONS: Record<string, Intervention> = {
     unit: "%",
     it: 30,
   },
-  // RVOT balloon dilatation in the ToF scenarios: their RVOT is an orifice on RV_PA whose r_k is the
-  // Bernoulli coefficient of an effective diameter (discharge coefficient 0.7, as in
-  // explain-engine/scripts/_make_tof.mjs). "Dilated" = an effective 4.5 mm (the moderate grade's
-  // RVOT); "Narrow" = the scenario's own (2 mm in tof_severe).
+  // RVOT balloon dilatation in the ToF scenarios: their RVOT is the opening of the dynamic pulmonary
+  // valve RV_PA, whose open_frac is the effective orifice as a fraction of the annulus area
+  // (discharge coefficient 0.7 on an effective diameter, as in explain-engine/scripts/_make_tof.mjs).
+  // "Dilated" = an effective 4.5 mm, a plausible result of balloon dilatation and a little wider than the
+  // moderate grade's 4.2 mm; "Narrow" = the scenario's own (2 mm in tof_severe). The lesson text names
+  // the 4.5 mm, so change both together.
   rvot: {
     id: "rvot",
     kind: "toggle",
@@ -140,8 +148,8 @@ export const INTERVENTIONS: Record<string, Intervention> = {
       en: "Balloon dilatation from 2 to 4.5 mm effective diameter, over 10 s of model time.",
     },
     requires: ["RV_PA"],
-    read: "RV_PA.r_k",
-    on: { label: { nl: "Gedilateerd", en: "Dilated" }, value: orifice_b(4.5, 0.7), it: 10 },
+    read: "RV_PA.open_frac",
+    on: { label: { nl: "Gedilateerd", en: "Dilated" }, value: rvotOpenFrac(4.5), it: 10 },
     off: { label: { nl: "Nauw", en: "Narrow" }, value: "baseline", it: 10 },
   },
 };
