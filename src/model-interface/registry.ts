@@ -3273,6 +3273,115 @@ export const MODEL_INTERFACES: Record<string, InterfaceField[]> = {
       ]
     },
     {
+      "caption": "annulus diameter (mm), 0 = simple one-way valve",
+      "target": "diameter",
+      "type": "number",
+      "build_prop": true,
+      "edit_mode": "basic",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0
+    },
+    {
+      "caption": "open orifice as a fraction of the annulus area (stenosis < 1)",
+      "target": "open_frac",
+      "type": "number",
+      "build_prop": true,
+      "edit_mode": "basic",
+      "delta": 0.01,
+      "factor": 1,
+      "rounding": 3,
+      "ll": 0,
+      "ul": 1
+    },
+    {
+      "caption": "leak area as a fraction of the open orifice (regurgitation > 0)",
+      "target": "a_min_frac",
+      "type": "number",
+      "build_prop": true,
+      "edit_mode": "basic",
+      "delta": 0.01,
+      "factor": 1,
+      "rounding": 3,
+      "ll": 0,
+      "ul": 1
+    },
+    {
+      "caption": "leaflet opening rate (1/(Pa.s))",
+      "target": "k_vo",
+      "type": "number",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "delta": 0.01,
+      "factor": 1,
+      "rounding": 3,
+      "ll": 0
+    },
+    {
+      "caption": "leaflet closing rate (1/(Pa.s))",
+      "target": "k_vc",
+      "type": "number",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "delta": 0.01,
+      "factor": 1,
+      "rounding": 3,
+      "ll": 0
+    },
+    {
+      "caption": "length of the blood column moved with the leaflets (m)",
+      "target": "l_eff",
+      "type": "number",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "delta": 0.001,
+      "factor": 1,
+      "rounding": 4,
+      "ll": 0
+    },
+    {
+      "caption": "viscous resistance in series with the orifice",
+      "target": "r_visc",
+      "type": "number",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "delta": 1,
+      "factor": 1,
+      "rounding": 1,
+      "ll": 0
+    },
+    {
+      "caption": "leaflet position (0 = closed, 1 = open)",
+      "target": "zeta",
+      "type": "number",
+      "build_prop": false,
+      "edit_mode": "extra",
+      "readonly": true,
+      "factor": 1,
+      "rounding": 3
+    },
+    {
+      "caption": "flow velocity through the orifice (m/s)",
+      "target": "velocity",
+      "type": "number",
+      "build_prop": false,
+      "edit_mode": "extra",
+      "readonly": true,
+      "factor": 1,
+      "rounding": 2
+    },
+    {
+      "caption": "pressure difference over the valve (mmHg)",
+      "target": "gradient",
+      "type": "number",
+      "build_prop": false,
+      "edit_mode": "extra",
+      "readonly": true,
+      "factor": 1,
+      "rounding": 2
+    },
+    {
       "caption": "resistance factor",
       "target": "r_factor_ps",
       "type": "factor"
@@ -3280,6 +3389,11 @@ export const MODEL_INTERFACES: Record<string, InterfaceField[]> = {
     {
       "caption": "non linear resistance coefficient factor",
       "target": "r_k_factor_ps",
+      "type": "factor"
+    },
+    {
+      "caption": "annulus diameter factor",
+      "target": "diameter_factor_ps",
       "type": "factor"
     }
   ],

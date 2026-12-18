@@ -591,7 +591,7 @@ When adding a tunable param, follow this convention so it composes with interven
 - **[`BloodVessel`](./BloodVessel.md)** — most of the circulation — overrides `calc_resistances`/`calc_elastances` and composes **multiplicatively**. The three R layers are multiplied by the ANS multiplier, `r_eff = r · factor · factor_ps · factor_scaling_ps · (1 + (ans_activity − 1)·ans_sens)`. Elastance follows R through the α-coupling: `el_eff = el_base · (el layers) · (R multiplier)^α`. Its `u_vol` uses the inherited additive layers, then is multiplied by the ANS unstressed-volume multiplier.
 - **[`HeartChamber`](./HeartChamber.md)** stays additive but adds extra terms: drug, Mob, load and remodelling factors, plus an ANS term that is *subtracted* for `el_min` (lusitropy).
 
-**The scaling layer is always named `*_factor_scaling_ps`**, in every family: `el_base_factor_scaling_ps`, `u_vol_factor_scaling_ps`, `r_factor_scaling_ps` ([`Capacitance.js`](../base_models/Capacitance.js), [`Resistor.js`](../base_models/Resistor.js)), and `dif_o2_factor_scaling_ps`, `dif_co2_factor_scaling_ps` ([`GasExchanger.js`](../base_models/GasExchanger.js), [`BloodDiffusor.js`](../base_models/BloodDiffusor.js)). The diffusors used `*_factor_scaling` (no `_ps`) until the v1.0 documentation pass.
+**The scaling layer is always named `*_factor_scaling_ps`**, in every family, including the two that came with the dynamic heart valves (`diameter_factor_scaling_ps` on [`HeartValve`](./HeartValve.md), `sr_ks_factor_scaling_ps` on [`HeartChamber`](./HeartChamber.md), which has only that layer): `el_base_factor_scaling_ps`, `u_vol_factor_scaling_ps`, `r_factor_scaling_ps` ([`Capacitance.js`](../base_models/Capacitance.js), [`Resistor.js`](../base_models/Resistor.js)), and `dif_o2_factor_scaling_ps`, `dif_co2_factor_scaling_ps` ([`GasExchanger.js`](../base_models/GasExchanger.js), [`BloodDiffusor.js`](../base_models/BloodDiffusor.js)). The diffusors used `*_factor_scaling` (no `_ps`) until the v1.0 documentation pass.
 
 ### 7b. `ncc_*` cycle counters live on the components
 
@@ -8127,11 +8127,13 @@ Explain reproduces this sequence with timers and produces the conduction disorde
 - **Ventricular tachycardia.**
 - **Single premature ventricular contractions.**
 
-The **activation signal** is what turns electricity into mechanics. During atrial and ventricular activation, Heart sends each chamber a value between 0 (relaxed) and 1 (fully contracted), which stiffens the chamber (see [TimeVaryingElastance](./TimeVaryingElastance.md)). The ventricles' pulse rises slowly and falls quickly, like the real ventricular pressure. The right ventricle can lag the left by a few milliseconds (`rv_delay` > 0), as in a pressure-loaded RV, or lead it (`rv_delay` < 0: the LV lags), so the pulmonary valve opens first, as in the transitional circulation.
+The **activation signal** is what turns electricity into mechanics. During atrial and ventricular activation, Heart sends each chamber a value between 0 (relaxed) and 1 (fully contracted), which stiffens the chamber (see [TimeVaryingElastance](./TimeVaryingElastance.md)). The ventricles' pulse rises slowly and falls quickly, like the real ventricular pressure. The right ventricle can lag the left by a few milliseconds (`rv_delay` > 0), as in a pressure-loaded RV, or lead it (`rv_delay` < 0: the LV lags), so the pulmonary valve opens first. It is 0 in every shipped scenario, the transitional ones included: in normal newborns the **aortic** valve opens first over the first days, and the A2–P2 split is narrow (Yoshida 1983, doi 10.1002/jcu.1870110805, both semilunar valves recorded together in 24 term infants; Riggs 1977, PMID 840552; Miyazaki 1992, doi 10.1136/hrt.68.12.574). The relationship inverts over the first week.
 
 Heart also measures each beat as an echo or catheter study would:
 - end-diastolic and end-systolic volumes and pressures of all four chambers;
 - stroke volume and ejection fraction of both ventricles.
+
+Stroke volume here is the volume swing, end-diastolic minus end-systolic. With the dynamic [valves](./HeartValve.md) a little blood flows back while the aortic and pulmonary valves close, so that swing is slightly larger than the forward stroke volume; read the valve flow itself when the forward volume is what matters.
 
 It finds end-diastole and end-systole from the valves, the way they are defined clinically: the mitral valve closing starts systole, and the aortic valve closing ends it.
 
@@ -8470,6 +8472,15 @@ These factors are not reset each step; their writers hold them. The props `Blood
 2. **`calc_volumes`**: `u_vol_eff = u_vol · (1 + the three layers + (u_vol_remodel_factor − 1))`, floored at 0. `u_vol_factor` is reset.
 3. **`calc_pressure`** (inherited): `pres_in = p_ed + (p_es − p_ed)·act_factor` (see [TimeVaryingElastance → Calculation](./TimeVaryingElastance.md#calculation)), plus the pericardial `pres_ext`.
 
+**Source resistance** (`sr_ks` > 0; `recoil_at` is overridden). An ejecting ventricle develops less pressure than the same muscle would at the same volume standing still, because shortening velocity costs force (Shroff 1985; Mynard 2012). Before the pressure is computed, the chamber measures its own ejection — the forward flow through the [`HeartValve`s](./HeartValve.md) that leave it for something other than a heart chamber, so an atrioventricular valve does not count as the atrium's ejection — and lowers the recoil pressure in proportion:
+
+```
+sr_ks_eff = sr_ks + (sr_ks_factor_scaling_ps − 1)·sr_ks
+p = p_elastance · (1 − sr_ks_eff · sr_q_out)          sr_q_out in mL/s
+```
+
+Without it the ventricle ejects as if the muscle were isometric: flow jumps to its peak the moment the valve opens instead of rising to a mid-systolic dome, which is what the pulmonary and aortic acceleration times measure. The flow used is the previous step's (this step's is not known until the valves run). [`Septum`](./Septum.md) evaluates a free wall at a shifted volume through this same method, so it sees the same correction. `sr_ks` 0 turns it off and the chamber behaves exactly as before.
+
 **`volume_in(dvol, comp_from)`** adds the volume and mixes the incoming blood with [`mix_blood_in`](./BloodMixing.md): `to2`, `tco2`, solutes, drugs and temperature.
 
 ## Factor system
@@ -8484,6 +8495,8 @@ The persistent layers are written by `Heart`:
 - `set_relaxation` → `el_min_factor_ps`, left and right separately.
 
 The scaling layers are written by `ModelScaler`, and the `Calibrator` also writes `el_max_factor_ps`.
+
+`sr_ks` (below) has only a scaling layer, `sr_ks_factor_scaling_ps`, composed additively in the same way: it is a calibration coefficient, not an intervention target.
 
 ## Inputs and outputs
 
@@ -8505,6 +8518,7 @@ The scaling layers are written by `ModelScaler`, and the `Calibrator` also write
 ## Assumptions and limitations
 
 - **Additive composition.** Large simultaneous effects add linearly. Several large negative terms together can only be stopped by the floor at 0.
+- **The source resistance is a fraction, not a measurement.** `sr_ks` is calibrated per scenario so the ventricle loses a set fraction of its developed pressure at its own peak outflow — LV 13 %, RV 25 % (`scripts/_source_resistance.mjs`). Those fractions are a model choice; what rests on measurement is their order, since Mynard's Table I gives the RV coefficient about five times the LV's. It is re-fit by each generator rather than scaled, because peak outflow per kg is not constant across development.
 - **One ANS signal, all chambers.** The atria and both ventricles get the same `ans_activity` and `ans_sens`.
 - **Quadratic diastolic relation** (see [The diastolic relation](#the-diastolic-relation)): steeper than linear but less steep than the measured power law.
 - **One unstressed volume** for the diastolic and systolic relations (inherited).
@@ -8763,29 +8777,27 @@ The gains, dead-band and time constants are model choices, tuned for graded, sta
 ````markdown
 # HeartValve
 
-A `HeartValve` is a [`Resistor`](./Resistor.md) under its own `model_type`. It adds no code: the valve behaviour comes from its configuration (`no_back_flow: true`). The type is a label that marks the heart valves in a scenario.
+A `HeartValve` is the heart's own flow element: an orifice whose leaflets take time to open and close, after Mynard et al. 2012. It extends [`Resistor`](./Resistor.md) and replaces the resistor's flow law with an orifice law, so flow has momentum and the valve opens and closes gradually instead of switching at zero pressure difference.
 
-```js
-export class HeartValve extends Resistor {
-  static model_type = "HeartValve";
-}
-```
+A valve with `diameter` 0 keeps the inherited one-way resistor behaviour, so a scenario that carries no valve geometry behaves exactly as it did before this class had any code.
 
 ## Physiology
 
-The four heart valves keep blood moving one way: tricuspid (right atrium → right ventricle), pulmonary (right ventricle → pulmonary artery), mitral (left atrium → left ventricle) and aortic (left ventricle → aorta). A valve opens when the pressure upstream exceeds the pressure downstream and closes as soon as it reverses.
+The four heart valves keep blood moving one way: tricuspid (right atrium → right ventricle), pulmonary (right ventricle → pulmonary artery), mitral (left atrium → left ventricle) and aortic (left ventricle → aorta).
 
-In Explain a valve is an ideal one-way resistance:
-- It opens and closes instantly at zero pressure difference.
-- It never leaks.
-- Its small forward resistance gives a pressure drop proportional to flow.
+A real valve is not a switch. Its leaflets are pushed open by the pressure difference and swing shut again over tens of milliseconds, and the blood in the open orifice has mass, so it keeps moving after the pressure difference has reversed. Three consequences matter for what an echo shows:
 
-That is why the valves set the timing of the cardiac cycle: the moments the mitral and aortic valves open and close divide the beat into filling, isovolumic contraction, ejection and isovolumic relaxation. `Heart` uses exactly those moments (the mitral and aortic flows starting and stopping) to measure end-diastolic and end-systolic volumes.
+- **Ejection ends gradually.** Flow decelerates through late systole instead of stopping the instant ventricular and arterial pressure cross.
+- **The valves do not close together.** The pulmonary valve shuts after the aortic one — the split second heart sound (A2–P2).
+- **A little blood flows back while a valve closes** (closing backflow), at the aortic and pulmonary valves.
 
-Valve disease is set up through configuration:
-- **Atresia:** `no_flow: true`, or the valve disabled.
-- **Regurgitation:** `no_back_flow: false` with a finite `r_back`.
-- **Stenosis:** a higher `r_for`, or the turbulent `r_k`.
+Valve disease becomes geometry:
+
+| Lesion | How it is set |
+|---|---|
+| Stenosis | `open_frac` < 1 (a smaller open orifice in a normal annulus), or a smaller `diameter` (a hypoplastic annulus) |
+| Regurgitation | `a_min_frac` > 0: an orifice that stays open when the leaflets are shut |
+| Atresia | `no_flow: true`, or the valve disabled |
 
 ## Inheritance
 
@@ -8797,41 +8809,81 @@ BaseModelClass
 
 ## Properties
 
-All props and their defaults are `Resistor`'s: see [Resistor → Properties](./Resistor.md#properties). The ones that make a resistor a valve:
+Everything a [`Resistor`](./Resistor.md#properties) has, plus:
 
-| Property | Typical value | Role |
+### Config (set in the definition JSON)
+
+| Property | Unit | Default | Description |
+|---|---|---|---|
+| `diameter` | mm | 0.0 | Annulus diameter. **0 = no geometry:** the valve falls back to the one-way resistor (`r_for`/`r_back`/`r_k`) and every property below is ignored. |
+| `open_frac` | – | 1.0 | Fraction of the annulus area open when the leaflets are fully open. Below 1 = stenosis. |
+| `a_min_frac` | – | 0.0 | Leak area as a fraction of the open orifice. Above 0 = regurgitation. |
+| `k_vo` | 1/(Pa·s) | 0.0 | How fast the leaflets open under pressure. |
+| `k_vc` | 1/(Pa·s) | 0.0 | How fast they close. |
+| `l_eff` | m | 0.0 | Length of the blood column that moves with the valve (its inertance). |
+| `r_visc` | mmHg·s/L | 0.0 | Optional linear resistance in series with the orifice. |
+
+### Outputs
+
+| Property | Unit | Description |
 |---|---|---|
-| `no_back_flow` | `true` | One-way: no flow when the downstream pressure is higher. |
-| `r_for` | 55 mmHg·s/L | Forward resistance of the open valve. The scenarios set the outflow valves from Doppler peak velocities (see [usage](#usage-in-the-scenarios)); the atrioventricular valves keep 55 in the neonates. |
-| `r_back` | 55 mmHg·s/L | Only acts if `no_back_flow` is turned off (regurgitation). The scenarios keep it equal to `r_for`. |
-| `no_flow` / `is_enabled` | `false` / `true` | Atresia, or an alternative connection switched off. |
-| `implicit` | `true` on the outflow valves `LV_AA`, `RV_AA` | Stable flow into the stiff aorta (see [Resistor](./Resistor.md#implicit-flow-implicit)). |
+| `zeta` | – | Leaflet position: 0 closed, 1 fully open. |
+| `area_eff` | m² | Open orifice area at the current leaflet position. |
+| `velocity` | m/s | Flow velocity through the orifice: **the Doppler read-out**. Reported only above `zeta` 0.05, since Q/A through a nearly shut valve is numerical noise. |
+| `gradient` | mmHg | Pressure difference over the valve. |
+| `diameter_eff`, `b_eff`, `l_valve` | mm, mmHg·s²/L², mmHg·s²/L | The diameter after its factor layers, and the orifice and inertance coefficients that belong to the current area. |
 
 ## Calculation
 
-Exactly [`Resistor`'s](./Resistor.md#calculation): forward flow `Δp / r_for_eff` (or the turbulent solve when `r_k > 0`); no flow backward while `no_back_flow`. Flow, volume transfer and composition mixing happen as in any resistor.
+Each step, for a valve with geometry:
+
+1. **Leaflets** move at a rate proportional to the pressure difference `dp` (Mynard eq. 5–6), opening while it drives the valve forward and closing while it drives it back:
+   ```
+   dζ/dt = k_vo · (1 − ζ) · dp     (dp > 0)
+   dζ/dt = k_vc · ζ · dp           (dp < 0)       dp in Pa
+   ```
+   ζ is clamped to [0, 1]; below a millionth it is treated as shut, which keeps denormal numbers out of a saved state.
+2. **Area** at that position: `A = (A_max − A_min)·ζ + A_min`, with `A_max = open_frac · π·(d/2)²` and `A_min = a_min_frac · A_max`.
+3. **Flow** through the orifice, with the Bernoulli coefficient `B = ρ/(2A²)` ([Orifice](./Orifice.md)) and the inertance `L = ρ·l_eff/A`, both growing as the opening narrows:
+   ```
+   dp = B·|Q|·Q + r_visc·Q + L·dQ/dt
+   ```
+   Updated semi-implicitly, as [`Resistor`'s inertial flow](./Resistor.md#inertance-inertance): the quadratic term is linearised at the previous flow, which is unconditionally stable for the valve itself. With `l_eff` 0 the quasi-steady orifice law is solved exactly instead.
+4. **Volume** moves between the two compartments as in any resistor, with the same guard against draining an empty one.
+
+A closed connection (`no_flow`) holds the leaflets shut and carries nothing.
 
 ## Factor system
 
-`Resistor`'s additive `r_factor` layers (see [Resistor → Factor system](./Resistor.md#factor-system)). No model writes them on the valves in the shipped scenarios.
+`Resistor`'s `r_factor` layers still apply to `r_visc` only; the orifice itself is driven by the **diameter**, which has its own additive layers in the house pattern:
+
+```
+diameter_eff = diameter + (diameter_factor − 1)·diameter
+                        + (diameter_factor_ps − 1)·diameter
+                        + (diameter_factor_scaling_ps − 1)·diameter
+```
+
+`diameter_factor` is reset to 1 every step; `diameter_factor_ps` is the user/scenario layer; `diameter_factor_scaling_ps` is written by [`ModelScaler`](./ModelScaler.md) (group `heart_valve_diameters`).
 
 ## Inputs and outputs
 
 - **Reads / writes:** the pressures of the two chambers or vessels it joins; their volumes and composition (as any resistor).
-- **Read by:** `Heart` (`LA_LV` and the active LV outflow valve: their flow starting and stopping marks end-diastole and end-systole for the per-beat analysis), `Monitor` and `DataCollector` watchers.
-- **Written by:** congenital-lesion scenarios (`no_flow`, `is_enabled`, `no_back_flow`, `r_back`).
+- **Read by:** [`Heart`](./Heart.md) (`LA_LV` and the active LV outflow valve: their flow starting and stopping marks end-diastole and end-systole), [`HeartChamber`](./HeartChamber.md) (its outflow valves' flow, for the ventricular source resistance), `Monitor` and `DataCollector` watchers.
+- **Written by:** the scenario generators (geometry), congenital-lesion scenarios (`no_flow`, `is_enabled`, `open_frac`), `ModelScaler`.
 
 ## Assumptions and limitations
 
-- **Ideal valves.** Instant opening and closing, no leaflet dynamics, no closing backflow, no regurgitation unless configured.
-- **Outflow valves fitted, atrioventricular valves not.** The aortic and pulmonary resistances are tuned so the peak systolic gradient matches the Doppler peak velocity (ΔP = 4v²; term 0.9 and 0.8 m/s, `scripts/_fix_outflow_valves.mjs`). The mitral and tricuspid valves keep the old 55 mmHg·s/L in the neonates; their E and A velocities are shaped mainly by the inertance (see [Heart](./Heart.md)), not by this resistance.
-- **Linear resistance.** A linear resistance gives a gradient proportional to flow, where a real valve's grows with flow². The turbulent `r_k` term is used only for the stenotic pulmonary valves of the tetralogy scenarios.
-- **Adults are scaled, not fitted.** The adult generators divide every valve resistance by the adult/term flow ratio, so the adult gradients equal the term ones. The female reference has an aortic peak velocity target (1.2 ± 0.2 m/s), see [AdultFemaleReference](./AdultFemaleReference.md).
-- **The type is a label.** The UI shows the same fields for `HeartValve` and `Resistor`. Nothing in the engine branches on the type.
+- **Two behaviours ship side by side.** A valve without `diameter` is the old one-way resistor. Every shipped scenario now carries geometry; the fallback exists for definitions made before it and for a scenario that deliberately wants an ideal valve.
+- **The rate constants are adult.** `k_vo`/`k_vc` are Mynard's Table III and are **not** scaled with body size. The justification is the result, not the measurement: the closing volume they produce is the same fraction of the stroke volume in a term neonate (2.5–3 %) as in an adult (2.4 %). No neonatal leaflet-dynamics data was found.
+- **`l_eff` is 1 cm everywhere**, Mynard's outflow-tract length. Scaling it with the annulus was tested and rejected: it made the fetal aortic closing backflow far worse (7.2 → 29.9 % of the stroke volume), because this inertance is what protects a small heart from reversal.
+- **Closing backflow makes EDV − ESV larger than forward stroke volume.** It happens at the semilunar valves only (the AV valves close at 0.0 %), so a probe that reads stroke volume as the volume swing reads high by that amount. Read forward flow for stroke volume.
+- **Annulus diameters are scaled, not developmental.** They come from two measured anchors (term and adult) scaled by √(BSA / BSA_anchor), because the proportions change with growth: a newborn's mitral annulus is 1.45 times its aortic one, an adult's only 1.06. Geometric scaling alone cannot bridge that — rescaling the term neonate to 70 kg gives an aortic annulus of 22.7 mm against the real adult 30.6 mm. The fetal scenarios use the term anchor scaled down; a fetal annulus nomogram (and the dominant fetal right heart) is an open point.
+- **One annulus, two connections.** Where a valve is split over two resistors — the divided right atrium (`RAIVCI_RV` + `RASVC_RV`), or an overriding aorta (`LV_AA` + `RV_AA`) — each carries `d/√2`, so the areas add up to the one annulus.
+- **No leaflet mass or prolapse, no vegetations, no annular motion.**
 
 ## Example definition (JSON)
 
-From `term_neonate_72h.json`, `models.Heart.components.LV_AA` (trimmed to the config props):
+From `term_neonate_72h.json`, `models.Heart.components.LV_AA`:
 
 ```json
 {
@@ -8840,14 +8892,20 @@ From `term_neonate_72h.json`, `models.Heart.components.LV_AA` (trimmed to the co
   "is_enabled": true,
   "comp_from": "LV",
   "comp_to": "AA",
-  "r_for": 55,
-  "r_back": 55,
-  "r_k": 0,
+  "diameter": 8.4,
+  "open_frac": 1,
+  "a_min_frac": 0,
+  "k_vo": 0.12,
+  "k_vc": 0.12,
+  "l_eff": 0.01,
+  "r_for": 29.97,
+  "r_back": 29.97,
   "no_flow": false,
-  "no_back_flow": true,
-  "implicit": true
+  "no_back_flow": true
 }
 ```
+
+`r_for`/`r_back` are kept so the valve still works if its geometry is removed; they are not used while `diameter` > 0.
 
 ## Usage in the scenarios
 
@@ -8858,23 +8916,32 @@ Seven valves in every scenario, all owned by `Heart`:
 | Tricuspid | `RAIVCI_RV`, `RASVC_RV` (one per right-atrial half) | enabled |
 | Mitral | `LA_LV` | enabled |
 | Pulmonary | `RV_PA` | enabled |
-| Aortic | `LV_AA` | enabled, implicit |
-| Alternative outflows | `RV_AA`, `LV_PA` | disabled; switched on for a transposition (d-TGA) or an overriding aorta |
+| Aortic | `LV_AA` | enabled |
+| Alternative outflows | `RV_AA`, `LV_PA` | disabled; switched on for an overriding aorta or a transposition |
 
-Forward resistances (`r_back` is the same), mmHg·s/L:
+Annulus diameters (mm), from `scripts/_fix_heart_valves.mjs`:
 
-| Scenarios | Mitral, tricuspid | Pulmonary | Aortic | Notes |
+| Scenario | Mitral | Tricuspid (each half) | Pulmonary | Aortic |
 |---|---|---|---|---|
-| term_neonate_1h / 12h / 24h / 72h | 55 | 41.43 | 29.97 | outflow valves from Doppler, term 0.8 / 0.9 m/s |
-| tof_pink, tof, tof_severe | 55 | 41.43 + `r_k` | 29.97 | pulmonary stenosis by the turbulent `r_k` (rising with severity); `RV_AA` enabled at 29.97 (overriding aorta) |
-| tof_pa | 55 | disabled (atresia) | 29.97 | `RV_AA` enabled |
-| hlhs | 55 (mitral disabled) | 41.43 | disabled (atresia) | |
-| adult_female and the three pregnancies | 7.40 | 5.58 | 4.03 | term values ÷ the flow ratio |
-| adult_male | 6.06 | 4.56 | 3.30 | term values ÷ the flow ratio |
+| term_neonate 1 h / 12 h / 24 h / 72 h | 12.2 | 10.61 | 8.9 | 8.4 |
+| fetus 24 / 30 / 36 wk | scaled by √(BSA/BSA_term) | " | " | " |
+| adult_female, adult_male, the pregnancies | adult anchor, scaled by √(BSA/1.80) | " | " | " |
+
+The rate constants are the same everywhere: aortic 0.12/0.12, pulmonary 0.2/0.2, mitral and tricuspid 0.3/0.4 (1/(Pa·s)).
+
+Lesions:
+
+| Scenario | How the valves differ |
+|---|---|
+| tof_pink, tof, tof_severe | pulmonary `open_frac` < 1 (the RVOT orifice); `RV_AA` enabled, and `LV_AA`/`RV_AA` each at `d/√2` (one overridden aortic valve) |
+| tof_pa | `RV_PA` disabled (pulmonary atresia); aorta overridden as above |
+| hlhs | `LA_LV` and `LV_AA` disabled (mitral and aortic atresia) |
 
 ## References
 
-No literature-derived values. The valve resistance is a scenario parameter.
+- Mynard JP, Davidson MR, Penny DJ, Smolich JJ. A simple, versatile valve model for use in lumped parameter and one-dimensional cardiovascular models. Int J Numer Method Biomed Eng 2012;28:626–41. [doi](https://doi.org/10.1002/cnm.1466) — the leaflet model, the rate constants (Table III) and the adult annulus areas.
+- Shroff SG, Janicki JS, Weber KT. Evidence and quantitation of left ventricular systolic resistance. Am J Physiol 1985;249:H358–70. [doi](https://doi.org/10.1152/ajpheart.1985.249.2.H358) — the ventricular source resistance that goes with these valves (see [HeartChamber](./HeartChamber.md)).
+- Joshi et al. 2026, Kathmandu Univ Med J, PMID 43098879 — the term annulus anchor: echocardiographic annulus dimensions in healthy term neonates at 2.9 kg (mitral 11.4, tricuspid 14.0, aortic root 7.85, pulmonary 8.3 mm), scaled here to 3.545 kg.
 
 ````
 
@@ -10318,9 +10385,15 @@ It is created once per build (`model.ModelScaler = new ModelScaler(model, model.
 | Airway | `airway_elastances`, `airway_u_vol`, `airway_upper_resistances`, `airway_lower_resistances` | |
 | Lungs | `left_/right_lung_elastances`, `_resistances`, `_u_vol` | |
 | Heart | `heart_el_min`, `heart_el_max`, `heart_resistances` (valves); `left_/right_heart_el_min`, `_el_max`, `_u_vol` | `el_min_…`, `el_max_…`, `r_…`, `u_vol_…` |
+| Heart valves and muscle | `heart_valve_diameters`, `heart_source_resistance` | `diameter_factor_scaling_ps` ([HeartValve](./HeartValve.md)), `sr_ks_factor_scaling_ps` ([HeartChamber](./HeartChamber.md)) |
 | Containers | `thorax_elastances`, `pericardium_elastances` | `el_base_…` |
 
-Each method skips a name the scenario lacks or a component without that property.
+Each method skips a name the scenario lacks or a component without that property, and a group the scenario's `scaler_config` does not define.
+
+**The two heart groups behave differently from the rest under `scale_to_weight`.** The elastance and resistance groups are deliberately left alone there (the builder calibrates them), but a valve that kept its old millimetres, or a source resistance that kept its old coefficient, would not be a smaller patient but a broken one, so both are scaled with the body:
+
+- `heart_valve_diameters` by the **cube root** of the volume factor: the diameter is a linear dimension, so geometric similarity with the linearly scaled chamber volumes gives `d ∝ W^(1/3)`, which is also what the BSA rule in `scripts/_fix_heart_valves.mjs` gives (orifice area ~ BSA ~ W^0.67). It keeps a rescaled body self-consistent, but it cannot turn a neonate into an anatomically correct adult: the proportions between the valves change with development (see [HeartValve](./HeartValve.md#assumptions-and-limitations)).
+- `heart_source_resistance` **inversely** with weight: `sr_ks` multiplies an absolute flow in mL/s, and peak outflow grows with body size. A generated scenario re-fits it instead (`scripts/_source_resistance.mjs`), because peak outflow per kg is not constant across development.
 
 ## Utility groups
 
@@ -11412,7 +11485,7 @@ The reusable physical primitives every component model is built from.
 | [Heart](./Heart.md) | Master cardiac driver: HR, conduction/cycle counters, activation, ECG, arrhythmias (AV block / escape / VT / PVC). |
 | [HeartChamber](./HeartChamber.md) | A single chamber (LA/LV/RA/RV); time-varying elastance with ANS, mob, drug, load & remodel factors. |
 | [HeartFunction](./HeartFunction.md) | Load-induced contractility compromise (afterload mismatch, wall-stress dilation, remodeling). |
-| [HeartValve](./HeartValve.md) | Cardiac valve: a one-way [Resistor](./Resistor.md) under its own type. |
+| [HeartValve](./HeartValve.md) | Cardiac valve: a leaflet orifice ([Mynard 2012](https://doi.org/10.1002/cnm.1466)) on top of [Resistor](./Resistor.md), with annulus geometry, opening and closing times, momentum and a Doppler velocity. Stenosis, regurgitation and atresia are set as geometry. |
 | [Septum](./Septum.md) | Interventricular septum: direct LV–RV interaction (septal-volume model), septal position and LV eccentricity index. |
 | [Mob](./Mob.md) | Myocardial oxygen balance / heart-muscle metabolism. |
 
@@ -11821,10 +11894,10 @@ Some refinements are available:
 ```
 BaseModelClass
   └── Resistor
-        └── HeartValve   (no code of its own: same class under its own model_type)
+        └── HeartValve   (adds the dynamic orifice; see HeartValve.md)
 ```
 
-A valve's one-way behaviour comes from `no_back_flow: true` in its definition, not from the class. Several plain Resistors are one-way too (`RAIVCI_RV`, `RASVC_RV`, `VLB_IVCI`, `VUB_SVC`, …).
+[`HeartValve`](./HeartValve.md) replaces the flow law below with a leaflet orifice whenever it carries an annulus `diameter`; with `diameter` 0 it is this resistor with `no_back_flow: true`. One-way behaviour itself comes from `no_back_flow`, not from the class, and several plain Resistors are one-way too (`VLB_IVCI`, `VUB_SVC`, …).
 
 **Vessel-owned connectors.** A [`BloodVessel`](./BloodVessel.md) creates one Resistor per entry in its `inputs`, named `<input>_<vessel>` (e.g. `PA_PAAL`). Every step the vessel writes its own effective values into that connector:
 
@@ -11930,16 +12003,16 @@ The factors of a vessel-owned connector multiply on top of the vessel's own effe
 
 ## Assumptions and limitations
 
-- **Resistive unless `inertance` is set.** Without inertance flow responds instantly to the pressure difference. Only the AV valves carry inertance (see below).
+- **Resistive unless `inertance` is set.** Without inertance flow responds instantly to the pressure difference. Of the resistors proper, only the AV valves carry inertance (see below); the heart valves have their own, from `l_eff` ([HeartValve](./HeartValve.md)).
 - **Laminar unless `r_k` is set.** Every shipped resistor is linear (`r_k = 0`). The duct and septal shunts compute their orifice losses separately (see [Pda](./Pda.md), [Shunts](./Shunts.md), `helpers/Orifice.js`).
-- **Valves are ideal switches.** A `no_back_flow` connection closes instantly at zero pressure difference. There is no valve leaflet dynamics and no regurgitation unless `no_back_flow` is false with a finite `r_back`.
+- **A `no_back_flow` connection is an ideal switch**: it closes instantly at zero pressure difference, with no leaflet dynamics and no regurgitation unless `no_back_flow` is false with a finite `r_back`. The heart valves no longer work this way — see [HeartValve](./HeartValve.md).
 - **Explicit volume update.** See [Implicit flow](#implicit-flow-implicit) for when that matters.
 
 ## Inertance (`inertance`)
 
 With `inertance` L > 0 the flow is a state that has to be accelerated: `dp = R·f + r_k·|f|·f + L·df/dt`. Each step it is updated semi-implicitly, `f ← (f + dt·dp/L) / (1 + dt·R/L)` with R = `r_for_eff` (or `r_back_eff` while flowing backward) plus `r_k_eff·|f|` linearised at the old flow, which is unconditionally stable for the resistor itself; with the compartments it oscillates at √(ΣE/L), far slower than the step for physiological L. The flow is kept in the public `flow`, so it survives a saved state. A valve (`no_back_flow`) closes when its flow comes to zero and stays closed until the pressure difference drives it forward again.
 
-Inertance is used on the atrioventricular valves (`LA_LV`, `RAIVCI_RV`, `RASVC_RV`), where it shapes the E and A filling waves: without it the ventricle filled in an early surge (term mitral E 1.58 m/s against ~0.6). Term: twice the column of a 10 mm mitral (12 mm tricuspid) orifice and 1.5 cm of inflow, L = 3.04 (tricuspid pair 2.12) mmHg·s²/L; smaller hearts scale as geometrically similar ones, L ∝ weight^(−1/3) (`scripts/_fix_av_inertance.mjs`). It works together with the ventricles' exponential relaxation ([Heart](./Heart.md) `relax_frac`).
+Inertance (this `inertance` property) is used on the atrioventricular valves (`LA_LV`, `RAIVCI_RV`, `RASVC_RV`), where it shapes the E and A filling waves: without it the ventricle filled in an early surge (term mitral E 1.58 m/s against ~0.6). Term: twice the column of a 10 mm mitral (12 mm tricuspid) orifice and 1.5 cm of inflow, L = 3.04 (tricuspid pair 2.12) mmHg·s²/L; smaller hearts scale as geometrically similar ones, L ∝ weight^(−1/3) (`scripts/_fix_av_inertance.mjs`). It works together with the ventricles' exponential relaxation ([Heart](./Heart.md) `relax_frac`).
 
 ## Implicit flow (`implicit`)
 
@@ -11994,7 +12067,7 @@ From `term_neonate_72h.json`, `models.Circulation.components.PV_LA` (trimmed). T
 
 ## Usage in the scenarios
 
-Term_neonate has 75: 68 `Resistor` and 7 `HeartValve` (`LA_LV`, `RAIVCI_RV`, `RASVC_RV`, `RV_PA`, `LV_AA`, and the disabled `RV_AA`, `LV_PA`; one-way). The AV valves carry inertance; the aortic and pulmonary valves have per-scenario resistances from Doppler peak velocities (`scripts/_fix_outflow_valves.mjs`).
+Term_neonate has 75: 68 `Resistor` and 7 [`HeartValve`](./HeartValve.md) (`LA_LV`, `RAIVCI_RV`, `RASVC_RV`, `RV_PA`, `LV_AA`, and the disabled `RV_AA`, `LV_PA`). The heart valves carry their own annulus geometry and are no longer resistors in their flow law; the AV valves also carry this `inertance`, which shapes the E and A filling waves.
 
 - **Vessel-owned (42):** the connector into every `BloodVessel`.
 - **Stand-alone (33):**
@@ -13729,6 +13802,7 @@ The remaining `scripts/*.mjs` support calibration, scenario authoring, and stead
 | **Reseeding** | `reseed_*.mjs` (e.g. `reseed_term_neonate`) | Warm a scenario to steady state and serialize it back into `model_definition` (baking equilibrium seeds, clearing startup transients). `reseed_term_neonate` changes no parameter: it settles 600 s, steps to a sinus-node firing (the phase a loaded heart restarts in) and serializes; it used to re-apply old calibration deltas first, which would now undo later calibrations. Each shares `_serialize_state.mjs` (replicates `Model._processModelState`). **Default is a dry run to `/tmp`**; pass `--write` to overwrite the scenario file in place. Only `reseed_term_neonate` remains. |
 | **Gestational-age tables** | `scripts/_ga_tables.mjs` | The per-GA seed levers used by `build_patient.mjs`. |
 | **Feature patchers** | `_add_neonatal_core.mjs`, `_add_brain.mjs`, `_add_septum.mjs` | Patch a model/feature into many existing scenario JSONs at once (without reseeding, to preserve calibration). |
+| **Heart valves** | `_fix_heart_valves.mjs`, `_source_resistance.mjs`, `_probe_valve_timing.mjs` | `_fix_heart_valves.mjs` is the one-off migration that gives a scenario's valves their anatomy and calibrates the ventricular source resistance on a definition file (dry run unless `--write`). `_source_resistance.mjs` is the same fit on a **live** model, exported for the generators, which re-fit it per scenario. `_probe_valve_timing.mjs` prints the per-beat valve timing (opening and closing, acceleration and ejection times, the A2–P2 split, closing backflow) and the ductal trace. See [HeartValve](./HeartValve.md). |
 | **Shared internals** | `_harness.mjs`, `_probe.mjs`, `_serialize_state.mjs`, `resolve-extensionless.mjs` | `createEngine`; `measureVitals`/`RANGES`/`selectProfile`/`flagOf`; the `serializeState` baker; the ESM `.js`-retry resolve hook. |
 
 For the calibration math these tools drive, see [Calibrator](./Calibrator.md); for the signals the probes read, see [Monitor](./Monitor.md); for the message envelope they all speak, see [ARCHITECTURE](./ARCHITECTURE.md).
@@ -14899,16 +14973,26 @@ physiology of the pink tetralogy, and is used for `tof_pink`.
   systemic pressure, so the gradient is capped; and in the first days a high PVR makes it underestimate
   the obstruction. Saturation follows the RVOT resistance, not the gradient. In `tof_severe` the
   gradient is reported only.
-- **RVOT velocity.** The model's RVOT is an orifice (see below), so the probe reports its jet velocity at the
-  per-beat peak flow, as Doppler measures it. The velocity targets are derived from the gradient bands
-  with the modified Bernoulli equation (v = √(ΔP/4)); the peak-to-peak (catheter) gradient is lower than
-  the peak instantaneous Doppler gradient, so the jet velocity reads ~0.2–0.3 m/s above the derived value.
-- **The RVOT in the model** is `RV_PA` with an orifice term: `r_k` is the Bernoulli coefficient of an
-  effective RVOT diameter (valve and infundibulum lumped, discharge coefficient 0.7; `helpers/Orifice.js`),
-  so the pressure drop rises with the square of the flow (ΔP = r·Q + r_k·Q², solved exactly per step by
-  the Resistor); `r_for` keeps the baseline valve resistance. At a matched operating point it gives the
-  same pressures as a linear resistance; it is used because the obstruction is then a diameter, it
-  behaves like a stenosis when the flow changes (crying, a spell), and it yields a Doppler velocity.
+- **RVOT velocity.** The probe reports the pulmonary valve's own peak velocity over the beat, as Doppler
+  measures it, taken while the leaflets are more than half open. The closing transient is excluded on
+  purpose: a vanishing orifice still carries the last of the forward flow and would report a spurious jet
+  (`tof_pink` 3.7 m/s at a leaflet position of 0.05, against 2.2 m/s at peak flow). The velocity targets
+  are derived from the gradient bands with the modified Bernoulli equation (v = √(ΔP/4)).
+- **Two gradients, and they differ.** The peak **instantaneous** RV − PA difference is what 4v² of the jet
+  velocity estimates; the **catheter peak-to-peak** gradient (the beat's peak RV pressure minus its peak PA
+  pressure, which do not occur together) runs about 6 mmHg lower. The `rvot_grad` row is the instantaneous
+  one, because the band was derived from Doppler figures and its velocity row is `√(ΔP/4)` of that same
+  band; measured that way the row and the velocity agree exactly (`tof_pink` 19.1 against 4 × 2.20² = 19.4).
+  The peak-to-peak value is kept beside it as the cross-check `rvot_grad_pp`. Until 2026-12-18 the row was
+  the peak-to-peak one, which with the dynamic valves read below band while the velocity sat mid-band.
+- **The RVOT in the model** is the opening of the dynamic pulmonary valve `RV_PA` (see
+  [HeartValve](./HeartValve.md)): `open_frac` sets its open orifice to an effective RVOT diameter (valve
+  and infundibulum lumped, discharge coefficient 0.7), while the annulus keeps its normal size, so the
+  pressure drop rises with the square of the flow. The obstruction is therefore a diameter: it behaves
+  like a stenosis when the flow changes (crying, a spell) and yields a Doppler velocity. Before the
+  valves had geometry the same orifice was carried by the resistor's `r_k` term; at a matched operating
+  point the two agree, but the leaflets now take time to open, so the same effective diameter is slightly
+  less obstructive and the grades were re-fitted to their gradient and velocity targets.
 - **Model read-outs.** The Monitor's SvO₂ reads the PA, which in ToF is not mixed venous blood, so the
   venous saturation is the systemic venous return entering the RV (RAIVCI and RASVC, weighted by their
   tricuspid flows); the PA saturation is a row of its own. With the aorta overriding, R→L blood leaves the
@@ -14942,7 +15026,7 @@ inflow) and the VSD diameter are reported only: no quantitative source was found
 | PA sat (%) | 80 (75–85) | reported | reported | = aortic |
 | Qp:Qs | 1.5 (1.2–2.0) | 1.0 (0.8–1.2) | 0.8 (0.6–1.1) | 1.0 (0.8–1.3) |
 | PA systolic / mean (mmHg) | 47 (40–55) / 33 (28–38) | 36 (30–42) / 24 (20–28) | 28 (20–36) / 22 (16–28) | 28 (20–36) / 22 (16–28) |
-| RVOT gradient (mmHg) | 25 (15–35) | 38 (30–45) | ~55, reported | – |
+| RVOT peak gradient (mmHg) | 25 (15–35) | 38 (30–45) | ~55, reported | – |
 | RVOT velocity (m/s) | 2.5 (1.9–3.0) | 3.1 (2.7–3.35) | ~3.7, reported | – |
 | RV − venous sat step-up (%) | 8 (3–15) | small, reported | 0, reported | – |
 | Net ventricular shunt | L→R (> 0) | ≈ 0 (±30 mL/kg/min) | R→L (< 0) | R→L, whole venous return |
@@ -15004,6 +15088,24 @@ saturation definition.
   falls with the pulmonary flow, so the ratio stays ~0.4–0.5; Fig 14.4's 0.18 is an older infant.
 - 2026-10-30 (step 3.4): RV step-up reported only for `tof` and `tof_severe` (lumped-RV mixing of the
   to-and-fro VSD flow; no engine change, a streaming mechanism would be needed).
+- 2026-12-18 (dynamic heart valves): the lesions moved onto the [dynamic valve](./HeartValve.md). The RVOT is
+  now the pulmonary valve's `open_frac` instead of the resistor's `r_k`, the aortic valve of the override is
+  shared between `LV_AA` and `RV_AA` (each at d/√2 of the one annulus), and every ToF heart re-fits its
+  ventricular source resistance. Three consequences, all recorded here:
+  - **`rvot_grad` now measures the peak instantaneous gradient**, the convention its band was derived from
+    (see "Two gradients" above); the catheter peak-to-peak value is the `rvot_grad_pp` cross-check.
+  - **The jet velocity is read while the leaflets are more than half open.** The closing transient would
+    otherwise report a spurious jet (`tof_pink` 3.7 m/s at a leaflet position of 0.05).
+  - **`tof`'s effective RVOT went 4.5 → 4.2 mm.** Leaflets that take time to open make the same diameter less
+    obstructive: at 4.5 mm Qp:Qs was 1.20 and the net VSD shunt 32 mL/kg/min, both just over band; at 4.2 mm
+    every row is in band (Qp:Qs 1.10, gradient 34.6, velocity 2.95, SpO₂ 84.2). `tof_pink` (6 mm),
+    `tof_severe` (2 mm) and `tof_pa` (atresia) kept their diameters.
+- 2026-12-18: accepted exception (user decision): the systemic venous saturation of `tof_severe` (~51 %,
+  band 55–65) and `tof_pa` (~48 %, band 55–65). Systemic output falls about 12 % on the dynamic valves,
+  because the ventricular source resistance taxes both ventricles and these two hearts eject mainly into
+  the aorta through the override; at a lower delivery the same oxygen use widens the arterial–venous gap.
+  Output itself (156–158 mL/kg/min) stays inside its own band, and every lesion-defining row (SpO₂, Qp:Qs,
+  gradient, velocity, shunt direction) passes. `tof_pa` was already below this band before the valves.
 - 2026-10-30: accepted exception: `tof_pa` systemic venous saturation ~53 % (band 55–65). The arterial–venous
   gap (~21 points, set by oxygen use, systemic flow and Hb) is the same in all four grades and in Fig 14.3;
   the band was copied from Fig 14.3 at SpO₂ 80 %, and at the atresia baby's 74 % the same gap gives ~53 %.
@@ -16287,7 +16389,7 @@ For each lesion: the **dependency**, the **mechanism**, and the **engine levers*
 - Ductus → `Pda` model, resistor `AAR_DA` wired `AAR → PA`, levers `diameter_relative` / `length` / `discharge_coeff` (bidirectional; see [`Pda.js`](../component_models/Pda.js) and [`docs/Pda.md`](./Pda.md) if present).
 - Foramen ovale → `Shunts.diameter_fo` (LA↔RA via the split resistors `LA_RAIVCI` / `LA_RASVC`, with flap-valve asymmetry `fo_lr_factor`); restrictive/intact = `diameter_fo → 0`.
 - VSD → `Shunts.diameter_vsd` (LV↔RV). Intrapulmonary shunt → `Shunts.ips_res`. See [`Shunts.js`](../component_models/Shunts.js).
-- Valves are `HeartValve`s (a `Resistor` subclass) in `Heart.components`: `LA_LV` (mitral), `RV_PA` (pulmonary), `LV_AA` (aortic). The **tricuspid is split** into two resistors `RAIVCI_RV` + `RASVC_RV` (there is no single `RA_RV` valve model — `RA_RV` is only a diagram connector grouping the two). **Atresia** = `no_flow: true`; **stenosis** = raise `r_for` (set on both halves of the tricuspid).
+- Valves are `HeartValve`s (a `Resistor` subclass) in `Heart.components`: `LA_LV` (mitral), `RV_PA` (pulmonary), `LV_AA` (aortic). The **tricuspid is split** into two resistors `RAIVCI_RV` + `RASVC_RV` (there is no single `RA_RV` valve model — `RA_RV` is only a diagram connector grouping the two). **Atresia** = `no_flow: true`; **stenosis** = narrow the opening, `open_frac` < 1 (set on both halves of the tricuspid), or a smaller `diameter` for a hypoplastic annulus; **regurgitation** = `a_min_frac` > 0. See [HeartValve](./HeartValve.md).
 - **TGA outflow tracts are pre-wired but disabled** in `term_neonate_72h.json`: `RV_AA` (RV→AA, `is_enabled: false`) and `LV_PA` (LV→PA, `is_enabled: false`), alongside the normal `RV_PA` and `LV_AA`.
 
 ### A. Duct-dependent pulmonary blood flow
@@ -18396,6 +18498,12 @@ const scale_model = function (payload) {
         break;
       case "heart_resistances":
         model.ModelScaler.scale_heart_resistances(factor);
+        break;
+      case "heart_valve_diameters":
+        model.ModelScaler.scale_heart_valve_diameters(factor);
+        break;
+      case "heart_source_resistance":
+        model.ModelScaler.scale_heart_source_resistance(factor);
         break;
       // containers
       case "thorax_elastances":
