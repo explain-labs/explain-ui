@@ -98,10 +98,10 @@ flex layout, each column a PrimeVue `Tabs` group, with sticky top and bottom bar
 │ controlTab    │ vizTab                                        │ monitorTab                   │
 │ (left ¼)      │ (center ½)                                    │ (right ¼)                    │
 │               │                                               │                              │
-│ editor        │ diagram | chart | loop | chat | builder |     │ monitoring | monitor         │
-│ tasks         │   sle6000 | doppler | docs                    │                              │
-│ ecls          │ Diagram · RealtimeChart · LoopChart ·         │ (NumericReadoutPanel ×N,     │
-│ resuscitation │ ChatPanel · PatientBuilderPanel ·             │  dashboard switcher,         │
+│ editor        │ diagram | heart | chart | loop | chat |       │ monitoring | monitor         │
+│ tasks         │   builder | sle6000 | doppler | docs          │                              │
+│ ecls          │ Diagram · HeartView · RealtimeChart ·         │ (NumericReadoutPanel ×N,     │
+│ resuscitation │ LoopChart · ChatPanel · PatientBuilderPanel · │  dashboard switcher,         │
 │ pregnancy     │ Sle6000Screen · DopplerScreen · DocViewer     │  compact/trend prefs,        │
 │ scaler        │                                               │  manage/export) ·            │
 │ events        │                                               │ Monitor                      │
@@ -112,7 +112,7 @@ flex layout, each column a PrimeVue `Tabs` group, with sticky top and bottom bar
 | Column | Tab values | Components | Doc |
 |---|---|---|---|
 | Left (`controlTab`) | `editor` `tasks` `ecls` `resuscitation`¹ `pregnancy`¹ `scaler`¹ `events` | `ModelEditor`, `CommonTasksPanel`, `EclsPanel`, `ResuscitationPanel`, `PregnancyPanel`, `ScalerPanel`, `EventSchedulerPanel` | [ControlPanels](./ControlPanels.md) |
-| Center (`vizTab`) | `diagram` `chart` `loop` `chat` `builder` `sle6000` `doppler` `docs` | `Diagram`, `RealtimeChart`, `LoopChart`, `ChatPanel`, `PatientBuilderPanel`, `Sle6000Screen` (the ventilator; no HFOV yet), `DopplerScreen`, `DocViewer` | [HostComponents](./HostComponents.md), [ChatAndBot](./ChatAndBot.md), [PatientBuilder](./PatientBuilder.md) |
+| Center (`vizTab`) | `diagram` `heart` `chart` `loop` `chat` `builder` `sle6000` `doppler` `docs` | `Diagram`, `HeartView`, `RealtimeChart`, `LoopChart`, `ChatPanel`, `PatientBuilderPanel`, `Sle6000Screen` (the ventilator; no HFOV yet), `DopplerScreen`, `DocViewer` | [HostComponents](./HostComponents.md), [ChatAndBot](./ChatAndBot.md), [PatientBuilder](./PatientBuilder.md) |
 | Right (`monitorTab`) | `monitoring` `monitor` | `NumericReadoutPanel` (×group), `Monitor` | [Numerics](./Numerics.md), [HostComponents](./HostComponents.md) |
 
 ¹ Unfinished: hidden in production builds, shown under `npm run dev` (`UNFINISHED_PANELS` in `MainPage.vue`). `pregnancy` also needs a scenario with a `Uterus` or `MaternalPlacenta` model; without one the tab is hidden in dev too. `scaler` is hidden in dev too (`HIDDEN_PANELS`): it is hardly used from the app.

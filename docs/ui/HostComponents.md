@@ -11,6 +11,7 @@
 | `Monitor.vue` | Bedside-monitor host: six fixed waveform lanes + slow-stream numerics. Drives a `MonitorRenderer` |
 | `sle6000/Sle6000Screen.vue` | SLE6000 ventilator replica (center pane): the device's touchscreen, driving the engine's `Sle6000` model. Drives a `Sle6000Renderer` |
 | `doppler/DopplerScreen.vue` | Echo Doppler screen (center pane) on the engine's read-only `Doppler` probe. Drives a `DopplerRenderer` |
+| `HeartView.vue` | Animated cut-away heart (center pane, Heart tab) with read-outs. Drives a `HeartRenderer` and a `HeartEcgRenderer` |
 | `Diagram.vue` | PixiJS circulation diagram + editor toolbar/inspector. Lazily mounts `DiagramRenderer`; bridges live edits to the engine |
 
 Supporting: `src/composables/useChartParams.ts` (model/param catalog + presets) and `src/stores/diagram.ts` (publishes the live diagram renderer to the bot pipeline).
@@ -61,6 +62,29 @@ It builds a `MonitorRenderer` from a `LANES: MonitorLane[]` array and split fast
 - **Re-watch on rebuild:** `watch(modelReady, ...)` re-issues `watchProps`/`watchSlow` because each engine `build()` resets the `DataCollector` watchlist.
 
 `Monitor.vue` lanes: ECG, SpO₂ pre/post, ABP (post-ductal AD, max/min with mean sub), Resp, CO₂; signals are the `Monitor.signals.*` purpose-built waveforms, numerics are `Monitor.*` slow values. It has a **sweep** window select → `setWindow`.
+
+## HeartView.vue — the animated heart
+
+The `heart` tab shows the heart in a frontal cut-away: chambers, valves and septum move with the live
+model, blood streams through it, and the duct, foramen ovale and VSD appear at their own size. It is
+read-only and needs nothing from the engine beyond the existing streams.
+
+- **Signals.** `FAST_PATHS` and `SLOW_PATHS` in `heartSignals.ts`. They are watched once the tab has been
+  opened, and again after each build (a build clears the watchlists). While paused the picture comes from
+  `modelState`.
+- **Read-outs.** Pressures, saturations, flows and ECG, each switched by a button; the choice is
+  `heartReadouts` in the layout store, so it survives a change of patient. Pressures (mmHg) and outputs are the
+  engine's `Monitor` values. Measured in the view itself: end-diastolic pressure (at the start of the
+  beat), shunt flows (whole beats covering at least 5 s, with both directions when the smaller is over 5 % of the
+  larger) and Qp:Qs (branch pulmonary flow / (LV output - duct)). Up to 20 kg in mL/kg/min, above in L/min.
+- **Saturations.** The engine keeps `so2` fresh only in AA, PA, SVC, IVCI, RAIVCI and RASVC. LV, LA and RV
+  follow from their O2 content against AA or PA.
+- **Not supported yet.** An overriding aorta (ToF) and a hypoplastic left heart: `heartViewSupport` returns
+  the message that is shown instead.
+
+Drawing: [RenderLayer](./RenderLayer.md#heartrenderer-canvas-heart). Tests: `heartGeometry.test.ts`,
+`heartReadouts.test.ts`, `heartSignals.test.ts` (every watched path exists in every shipped scenario),
+`heartStreams.test.ts`.
 
 ## doppler/ — the echo Doppler screen
 

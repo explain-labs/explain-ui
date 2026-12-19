@@ -21,6 +21,7 @@ export const TOUR_TARGETS = [
   "tab.control.scaler",
   "tab.control.events",
   "tab.viz.diagram",
+  "tab.viz.heart",
   "tab.viz.chart",
   "tab.viz.loop",
   "tab.viz.chat",

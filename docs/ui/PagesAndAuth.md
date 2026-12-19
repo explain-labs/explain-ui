@@ -60,7 +60,7 @@ Rendered only when `modelReady`. A sticky top header (logo, active-state name, u
 | Column | Tab model | Tabs |
 |---|---|---|
 | **Left ¼** — controls | `controlTab` (`"editor"`) | Model editor · Ventilator · ECLS · Resuscitation · Pregnancy/Labor · Scaler · Event scheduler |
-| **Center ½** — visualization | `vizTab` (`"diagram"`) | `diagram` · `chart` · `loop` (PV-loop) · `chat` · `docs` |
+| **Center ½** — visualization | `vizTab` (`"diagram"`) | `diagram` · `heart` · `chart` · `loop` (PV-loop) · `chat` · `builder` · `sle6000` · `doppler` · `docs` |
 | **Right ¼** — numerics & waveforms | `monitorTab` (`"monitoring"`) | Monitoring (`NumericReadoutPanel` per group + export/compact/trend-window/manage controls) · `monitor` (patient monitor) |
 
 The center `chat` tab hosts `ChatPanel.vue` (see [ChatAndBot](./ChatAndBot.md)). The monitoring column derives its groups from the monitors store, synced to the scenario's `configuration.monitors` on every (re)build (`watch(modelReady, …, {immediate:true})`), and supports inline dashboard management + CSV/TSV snapshot export.

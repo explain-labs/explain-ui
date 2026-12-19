@@ -23,6 +23,7 @@ import { copyText, downloadText } from "@/utils/csv";
 import Popover from "primevue/popover";
 import RealtimeChart from "@/components/host/RealtimeChart.vue";
 import Diagram from "@/components/host/Diagram.vue";
+import HeartView from "@/components/host/HeartView.vue";
 import ModelEditor from "@/components/controls/ModelEditor.vue";
 import ScalerPanel from "@/components/controls/ScalerPanel.vue";
 import CommonTasksPanel from "@/components/controls/CommonTasksPanel.vue";
@@ -500,6 +501,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             <Tab value="diagram" data-tour="tab.viz.diagram" v-tooltip.top="'Diagram'" aria-label="Diagram">
               <i class="pi pi-sitemap"></i>
             </Tab>
+            <Tab value="heart" data-tour="tab.viz.heart" v-tooltip.top="'Heart'" aria-label="Heart">
+              <i class="pi pi-heart-fill"></i>
+            </Tab>
             <Tab value="chart" data-tour="tab.viz.chart" v-tooltip.top="'Chart'" aria-label="Chart">
               <i class="pi pi-chart-line"></i>
             </Tab>
@@ -525,6 +529,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
           <TabPanels>
             <TabPanel value="diagram">
               <Diagram data-tour="diagram.canvas" :highlight="tour.diagramHighlight.value" />
+            </TabPanel>
+            <TabPanel value="heart">
+              <HeartView />
             </TabPanel>
             <TabPanel value="chart">
               <RealtimeChart />

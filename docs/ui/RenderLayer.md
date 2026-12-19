@@ -13,6 +13,7 @@
 | `SleTrendRenderer.ts` | SLE6000 trends: four display lines of up to two trends from the session `TrendStore` (`sle6000/sleTrends.ts`), per-pixel min/max, a cursor and value boxes, and a locator bar. Redrawn on a 250 ms timer when the store or the view changes (not the RealtimeBus; trends move at 1 Hz) |
 | `MonitorRenderer.ts` | Bedside-monitor sweep renderer — stacked waveform lanes with a shared sweep head + big slow-stream numerics gutter. Used by `Monitor.vue` |
 | `DopplerRenderer.ts` + `dopplerSpectrum.ts` | Spectral Doppler sweep with ECG, velocity scale and calipers; the pure, seeded, unit-tested function that makes one spectrum column. Used by `DopplerScreen.vue` |
+| `HeartRenderer.ts`, `HeartEcgRenderer.ts` + `heart*.ts` | Animated cut-away heart and its ECG strip with the cardiac phases. Used by `HeartView.vue` |
 | `DiagramRenderer.ts` | PixiJS v8 adapter for the sprite circulation diagram (viewer + editor): compartments scaled by volume, tinted by `to2`; connectors with streaming flow dots |
 | `diagramConstants.ts` | Shared editor constants: `PICTOS`, `PATH_TYPES`, `LAYOUT_PATCH_WHITELIST` |
 
@@ -112,6 +113,27 @@ interface MonitorLane {
 `onRegistry` resolves each lane's `signal` → slot index. Per row, time maps to a column `c = floor((time mod windowS)/windowS * plotW)`; the lane's value is written into `cols[li][c]` and `filled[li][c]=1`. `draw()` renders each lane (autoscale or `fixedRange`), the numerics gutter (`GUTTER = 132` px right column), and the shared sweep marker. `setWindow` re-allocs the width-keyed column store; the store is also reset on resize.
 
 `setHighlight(indices)` frames lanes in amber, with an amber caption and a gentle pulse, so a lesson step can point at them. The pulse only animates while frames arrive; a paused sim shows a static frame.
+
+## HeartRenderer (canvas heart)
+
+Canvas 2D, painted on `requestAnimationFrame` only when something changed; nothing is painted while hidden.
+
+| File | Role |
+|---|---|
+| `heartGeometry.ts` | Pure: live values in, outlines out (chambers, valves, papillary muscles, vessels, duct, defects), in a fixed design box |
+| `heartDraw.ts` | Paints those outlines, the streaks and the labels |
+| `heartStreams.ts` | The blood streams: which flow moves which streak, along which line |
+| `heartTint.ts` | Reading by path; O2 content to colour |
+| `heartSignals.ts` | Watch lists, shape from the live values, `heartViewSupport` |
+| `heartReadouts.ts` | Labels, flow list, `BeatMeter` (whole-beat averages), phase of the LV from its valves |
+
+- **Size.** A chamber is drawn at `cbrt(volume) / mitral annulus diameter`. End-diastolic LV is then 1.55-1.78
+  from a 24 week fetus to an adult, so one drawing fits all, and a dilated heart still looks dilated.
+- **Valves.** `zeta` blends each leaflet between a shut and an open shape at constant length. Simplified: each
+  papillary muscle holds one leaflet. Proportions are drawn by eye, not measured.
+- **Streaks.** They move by the summed flow of every fast sample, at half speed.
+- **Signs.** `AAR_DA` + is aorta to PA; `LA_RAIVCI`, `LA_RASVC` and `VSD` + are left to right; `IVS.vol_spt` + is
+  towards the RV.
 
 ## DopplerRenderer (canvas spectrum)
 

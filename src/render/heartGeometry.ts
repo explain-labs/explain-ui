@@ -1,0 +1,373 @@
+// Shapes of the animated heart view: live values in, outlines out. Pure functions, no drawing.
+//
+// A frontal cut-away seen from the front, so the patient's right is on the left. Everything is in a
+// fixed design box (BOX); the renderer scales it to the canvas. The valve rings stay where they are;
+// the free walls move with the volume of their chamber and the septum with its own deflection.
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+export const BOX = { x: 100, y: 40, w: 870, h: 1030 };
+
+/** Chamber and vessel sizes are cbrt(volume) / mitral annulus diameter, see `sizeOf`. */
+export interface HeartShape {
+  lv: number;
+  rv: number;
+  la: number;
+  ra: number;
+  ao: number;
+  pa: number;
+  septum: number; // deflection volume / annulus diameter cubed, + = towards the RV
+  mitral: number; // leaflets: 0 = shut, 1 = open
+  tricuspid: number;
+  aortic: number;
+  pulmonary: number;
+  ductAo: number; // diameters / annulus diameter, 0 = closed
+  ductPa: number;
+  fo: number;
+  vsd: number;
+}
+/** Design px of a width of one mitral annulus; keeps vessels, duct and defects in proportion. */
+export const PX_PER_ANNULUS = 122;
+
+// Usual largest size over a beat. It is the same from a 24 wk fetus to an adult (LV 1.55-1.78), so one
+// drawing fits every patient, while a dilated or an empty chamber still looks like one.
+export const REF: HeartShape = {
+  lv: 1.7, rv: 1.88, la: 1.5, ra: 1.42, ao: 1.55, pa: 1.55,
+  septum: 0, mitral: 0, tricuspid: 0, aortic: 0, pulmonary: 0,
+  ductAo: 0, ductPa: 0, fo: 0, vsd: 0,
+};
+
+/** Dimensionless size of a volume (L) in a heart with this mitral annulus (mm). */
+export function sizeOf(volL: number, annulusMm: number): number {
+  return annulusMm > 0 && volL > 0 ? Math.cbrt(volL * 1e6) / annulusMm : 0;
+}
+/** Dimensionless septal deflection of a (signed) volume in L. */
+export function septumOf(volL: number, annulusMm: number): number {
+  return annulusMm > 0 ? (volL * 1e6) / annulusMm ** 3 : 0;
+}
+
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+const pt = (x: number, y: number): Pt => ({ x, y });
+const lerp = (a: Pt, b: Pt, f: number): Pt => pt(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
+
+/** How far the free walls stand from the core of the chamber, 1 = the reference shape. */
+export function stretch(size: number, ref: number): number {
+  const r = Number.isFinite(size) && size > 0 ? size / ref : 0;
+  return clamp(Math.pow(r, 1.2), 0.3, 1.45);
+}
+
+/** A smooth curve (Catmull-Rom) through the points, sampled as a polyline. */
+export function spline(p: Pt[], closed: boolean, steps = 10): Pt[] {
+  const n = p.length;
+  const at = (i: number) => (closed ? p[(i + n) % n] : p[clamp(i, 0, n - 1)]);
+  const out: Pt[] = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      const f = (p0: number, p1: number, p2: number, p3: number) =>
+        0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3);
+      out.push(pt(f(a.x, b.x, c.x, d.x), f(a.y, b.y, c.y, d.y)));
+    }
+  }
+  if (!closed) out.push(p[n - 1]);
+  return out;
+}
+
+export function area(p: Pt[]): number {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) {
+    const q = p[(i + 1) % p.length];
+    s += p[i].x * q.y - q.x * p[i].y;
+  }
+  return Math.abs(s) / 2;
+}
+
+// ---- valves ---------------------------------------------------------------------------------
+export interface Valve {
+  a: Pt; // hinges on the annulus
+  b: Pt;
+  flow: Pt; // unit vector downstream
+  leaflets: [Pt[], Pt[]]; // each from its hinge to its free edge
+  gap: number; // distance between the free edges
+}
+const RINGS = {
+  tricuspid: { a: pt(415, 648), b: pt(335, 748) },
+  mitral: { a: pt(674, 582), b: pt(836, 600) },
+  pulmonary: { a: pt(452, 596), b: pt(538, 588) },
+  aortic: { a: pt(574, 606), b: pt(656, 580) },
+};
+export type ValveName = keyof typeof RINGS;
+// a point well inside the chamber or vessel the valve opens into
+const DOWNSTREAM: Record<ValveName, Pt> = {
+  tricuspid: pt(520, 800), mitral: pt(755, 760), pulmonary: pt(520, 480), aortic: pt(580, 480),
+};
+
+// Each leaflet in long-axis section, shut and open, from its hinge to its free edge. In ring widths:
+// [along the ring from its own hinge, downstream]. The AV valves have a long leaflet (a: anterior) and a
+// short one, which meet off centre with their edges turned down; the cusps of the arterial valves sag
+// towards the ventricle and meet with their edges up, and lie against the wall of the artery when open.
+type Shape = [number, number][];
+interface Leaflet {
+  shut: Shape;
+  open: Shape;
+}
+const ANTERIOR: Leaflet = {
+  shut: [[0, 0], [0.24, 0.12], [0.48, 0.18], [0.583, 0.27], [0.602, 0.39]],
+  open: [[0, 0], [0.03, 0.2], [0.07, 0.38], [0.09, 0.55], [0.085, 0.72]],
+};
+const POSTERIOR: Leaflet = {
+  shut: [[0, 0], [0.13, 0.09], [0.29, 0.17], [0.375, 0.26], [0.392, 0.39]],
+  open: [[0, 0], [0.025, 0.14], [0.05, 0.28], [0.062, 0.41], [0.06, 0.54]],
+};
+const CUSP: Leaflet = {
+  shut: [[0, 0], [0.13, -0.09], [0.33, -0.05], [0.46, 0.1], [0.497, 0.3]],
+  open: [[0, 0], [0.035, 0.15], [0.055, 0.32], [0.06, 0.5], [0.05, 0.68]],
+};
+const LEAFLETS: Record<ValveName, [Leaflet, Leaflet]> = {
+  mitral: [ANTERIOR, POSTERIOR], tricuspid: [ANTERIOR, POSTERIOR], aortic: [CUSP, CUSP], pulmonary: [CUSP, CUSP],
+};
+const lengthOf = (p: Pt[]) => p.reduce((s, q, i) => (i ? s + Math.hypot(q.x - p[i - 1].x, q.y - p[i - 1].y) : 0), 0);
+
+export function valve(name: ValveName, zeta: number, { a, b }: { a: Pt; b: Pt } = RINGS[name]): Valve {
+  const z = clamp(Number.isFinite(zeta) ? zeta : 0, 0, 1);
+  const ring = pt(b.x - a.x, b.y - a.y);
+  const w = Math.hypot(ring.x, ring.y);
+  let flow = pt(-ring.y / w, ring.x / w);
+  const mid = lerp(a, b, 0.5);
+  const d = DOWNSTREAM[name];
+  if ((d.x - mid.x) * flow.x + (d.y - mid.y) * flow.y < 0) flow = pt(-flow.x, -flow.y);
+  const leaflet = (l: Leaflet, hinge: Pt, s: 1 | -1): Pt[] => {
+    const at = (f: number) =>
+      spline(l.shut.map(([u, v], i) => {
+        const x = (u + (l.open[i][0] - u) * f) * s;
+        const y = (v + (l.open[i][1] - v) * f) * w;
+        return pt(hinge.x + ring.x * x + flow.x * y, hinge.y + ring.y * x + flow.y * y);
+      }), false, 6);
+    const line = at(z);
+    // a leaflet does not stretch: keep the length it has when shut
+    const k = lengthOf(at(0)) / lengthOf(line);
+    return line.map((p) => lerp(hinge, p, k));
+  };
+  const [la, lb] = LEAFLETS[name];
+  const leaflets: [Pt[], Pt[]] = [leaflet(la, a, 1), leaflet(lb, b, -1)];
+  const [ta, tb] = leaflets.map((l) => l[l.length - 1]);
+  return { a, b, flow, leaflets, gap: Math.hypot(ta.x - tb.x, ta.y - tb.y) };
+}
+
+/** A papillary muscle with the chordae that run from its tip to a leaflet. Simplified: in a real heart
+ *  each muscle holds both leaflets, but in one plane those chordae only cross. */
+export interface Papillary {
+  base: Pt; // on the wall of the ventricle
+  tip: Pt;
+  width: number;
+  chordae: Pt[][];
+}
+function papillary(base: Pt, v: Valve, leaflet: 0 | 1, size: number): Papillary {
+  const ring = lerp(v.a, v.b, 0.5);
+  const tip = lerp(base, ring, clamp(size / Math.hypot(ring.x - base.x, ring.y - base.y), 0, 0.36));
+  const l = v.leaflets[leaflet];
+  // to the free edge and to the belly
+  const chordae = [1, 0.9, 0.78, 0.62].map((f, i) => {
+    const end = l[Math.round(f * (l.length - 1))];
+    const bow = 0.035 * i * (leaflet ? 1 : -1);
+    const m = lerp(tip, end, 0.55);
+    return spline([tip, pt(m.x - (end.y - tip.y) * bow, m.y + (end.x - tip.x) * bow), end], false, 6);
+  });
+  return { base, tip, width: size * 0.42, chordae };
+}
+
+// ---- chambers -------------------------------------------------------------------------------
+// a free-wall point moves towards or away from its core as the chamber empties or fills
+const wallPoint = (core: Pt, ref: Pt, g: number) => lerp(core, ref, g);
+
+export interface HeartOutline {
+  lv: Pt[];
+  rv: Pt[];
+  la: Pt[];
+  ra: Pt[];
+  lvWall: number; // wall thickness
+  rvWall: number;
+  septumMid: Pt; // LV side of the septum, half way
+  valves: Record<ValveName, Valve>;
+  papillaries: { lv: Papillary[]; rv: Papillary[] };
+  aorta: Tube;
+  arteriesNeck: Tube[];
+  aortaDown: Tube;
+  paMain: Tube; // trunk and left branch in one
+  paRight: Tube;
+  paFork: Tube; // the first part of the right branch, in front of the aorta: opens into the trunk
+  svc: Tube;
+  ivc: Tube;
+  pulmVeins: Tube[];
+  duct: (Tube & { width2: number }) | null; // aortic end first
+  fo: Hole | null;
+  vsd: Hole | null;
+}
+/** A gap in a septum. */
+export interface Hole {
+  center: Pt;
+  flow: Pt; // unit vector left to right
+  width: number;
+  depth: number; // thickness of the septum
+}
+export interface Tube {
+  line: Pt[];
+  width: number;
+}
+const tube = (pts: Pt[], width: number): Tube => ({ line: spline(pts, false, 12), width });
+
+const SEPTUM_SHIFT = 55; // design px per unit of `septum`
+
+/** The ring at the start of a vessel: square to it and as wide as its lumen, so valve and vessel fit. */
+function ringOf(t: Tube): { a: Pt; b: Pt } {
+  const [p, q] = t.line;
+  const d = Math.hypot(q.x - p.x, q.y - p.y);
+  const r = t.width / 2 + 1;
+  const [x, y] = [((q.y - p.y) / d) * r, (-(q.x - p.x) / d) * r];
+  return { a: pt(p.x + x, p.y + y), b: pt(p.x - x, p.y - y) };
+}
+
+export function outline(s: HeartShape): HeartOutline {
+  const gl = stretch(s.lv, REF.lv);
+  const gr = stretch(s.rv, REF.rv);
+  const gla = stretch(s.la, REF.la);
+  const gra = stretch(s.ra, REF.ra);
+  // the same muscle around a smaller cavity is thicker
+  const lvWall = clamp(32 * Math.pow(gl, -0.75), 20, 62);
+  const rvWall = clamp(15 * Math.pow(gr, -0.75), 10, 30);
+
+  // the trunk rises into the arch and divides there, below the duct
+  const wPa = 76 * clamp(s.pa > 0 ? s.pa / REF.pa : 1, 0.6, 1.5);
+  const paMain = tube([pt(495, 594), pt(503, 526), pt(543, 442), pt(604, 366), pt(700, 342), pt(810, 330), pt(945, 315)], wPa * 0.92);
+  const v = {
+    tricuspid: valve("tricuspid", s.tricuspid),
+    mitral: valve("mitral", s.mitral),
+    pulmonary: valve("pulmonary", s.pulmonary, ringOf(paMain)),
+    aortic: valve("aortic", s.aortic),
+  };
+
+  // septum: n points from the LV to the RV; flat at zero deflection, and it thickens into the LV
+  const n = pt(-0.87, 0.49);
+  const shift = clamp(Number.isFinite(s.septum) ? s.septum * SEPTUM_SHIFT : 0, -60, 60);
+  const top = v.aortic.a;
+  const apex = wallPoint(pt(735, 770), pt(788, 898), Math.pow(gl, 0.5)); // the long axis shortens less
+  const into = 9 * (1 - gl);
+  const sept = (f: number, k: number) => {
+    const p = lerp(top, apex, f);
+    return pt(p.x + n.x * (shift * k - into), p.y + n.y * (shift * k - into));
+  };
+  const s1 = sept(0.33, 0.85);
+  const septumMid = sept(0.62, 1);
+
+  const core = pt(700, 730);
+  const lv = spline(
+    [
+      top,
+      v.aortic.b,
+      v.mitral.a,
+      v.mitral.b,
+      wallPoint(pt(745, 675), pt(893, 690), gl),
+      wallPoint(core, pt(880, 800), gl),
+      apex,
+      septumMid,
+      s1,
+    ],
+    true,
+  );
+
+  // RV: its septal side follows the LV's, one septum further
+  const gap = lvWall * 1.12;
+  const over = (p: Pt) => pt(p.x + n.x * gap, p.y + n.y * gap);
+  const rvApex = wallPoint(pt(630, 810), pt(728, 938), Math.pow(gr, 0.6));
+  const rcore = pt(545, 770);
+  const rv = spline(
+    [
+      v.tricuspid.a,
+      v.pulmonary.a,
+      v.pulmonary.b,
+      over(s1),
+      over(septumMid),
+      rvApex,
+      wallPoint(rcore, pt(580, 958), gr),
+      wallPoint(rcore, pt(440, 912), gr),
+      wallPoint(rcore, pt(345, 830), gr),
+      v.tricuspid.b,
+    ],
+    true,
+  );
+
+  const lcore = pt(690, 510);
+  const la = spline(
+    [
+      v.mitral.a,
+      pt(560, 588),
+      pt(440, 566),
+      pt(440, 490),
+      wallPoint(lcore, pt(570, 418), gla),
+      wallPoint(lcore, pt(730, 396), gla),
+      wallPoint(lcore, pt(862, 432), gla),
+      wallPoint(lcore, pt(892, 528), gla),
+      v.mitral.b,
+    ],
+    true,
+  );
+
+  const racore = pt(300, 600);
+  const ra = spline(
+    [
+      v.tricuspid.a,
+      pt(410, 560),
+      pt(400, 488),
+      wallPoint(racore, pt(325, 440), gra),
+      wallPoint(racore, pt(205, 480), gra),
+      wallPoint(racore, pt(158, 600), gra),
+      wallPoint(racore, pt(188, 720), gra),
+      wallPoint(racore, pt(262, 772), gra),
+      v.tricuspid.b,
+    ],
+    true,
+  );
+
+  // holes and the duct at their live size; the smallest stay just visible
+  const px = (d: number, max: number) => (d > 0 ? clamp(d * PX_PER_ANNULUS, 5, max) : 0);
+  const [fo, vsd, dAo, dPa] = [px(s.fo, 64), px(s.vsd, 100), px(s.ductAo, 70), px(s.ductPa, 70)];
+  const vsdAt = sept(0.36, 0.9);
+
+  const wAo = 82 * clamp(s.ao > 0 ? s.ao / REF.ao : 1, 0.6, 1.5);
+  return {
+    lv, rv, la, ra, lvWall, rvWall, septumMid,
+    valves: v,
+    // both on the free wall in the LV; in the RV one on the free wall and a small one on the septum
+    papillaries: {
+      lv: [papillary(lv[48], v.mitral, 1, 74), papillary(lv[57], v.mitral, 0, 66)],
+      rv: [papillary(rv[60], v.tricuspid, 1, 70), papillary(rv[40], v.tricuspid, 0, 44)],
+    },
+    aorta: tube(
+      [pt(617, 600), pt(592, 530), pt(528, 440), pt(490, 340), pt(525, 240), pt(620, 196), pt(712, 238), pt(746, 330), pt(746, 400)],
+      wAo,
+    ),
+    arteriesNeck: [
+      tube([pt(540, 232), pt(512, 150), pt(470, 60)], wAo * 0.42),
+      tube([pt(618, 200), pt(612, 130), pt(618, 55)], wAo * 0.32),
+      tube([pt(688, 222), pt(712, 145), pt(765, 75)], wAo * 0.34),
+    ],
+    aortaDown: tube([pt(746, 390), pt(740, 700), pt(690, 940), pt(672, 1062)], wAo),
+    paMain,
+    paRight: tube([pt(625, 362), pt(480, 364), pt(300, 374), pt(120, 392)], wPa * 0.74),
+    paFork: tube([pt(625, 362), pt(590, 362), pt(550, 362.5)], wPa * 0.74),
+    svc: tube([pt(262, 140), pt(268, 320), pt(285, 540)], 78),
+    ivc: tube([pt(262, 1060), pt(262, 900), pt(280, 660)], 86),
+    pulmVeins: [
+      tube([pt(120, 490), pt(300, 488), pt(520, 500)], 40),
+      tube([pt(120, 560), pt(300, 552), pt(520, 530)], 40),
+      tube([pt(955, 430), pt(880, 445), pt(760, 480)], 40),
+      tube([pt(955, 505), pt(880, 510), pt(760, 520)], 40),
+    ],
+    duct: dAo && dPa ? { ...tube([pt(657, 212), pt(650, 285), pt(637, 358)], dAo), width2: dPa } : null,
+    fo: fo ? { center: pt(422, 527), flow: pt(-1, 0), width: fo, depth: 34 } : null,
+    vsd: vsd ? { center: pt(vsdAt.x + (n.x * gap) / 2, vsdAt.y + (n.y * gap) / 2), flow: n, width: vsd, depth: gap } : null,
+  };
+}

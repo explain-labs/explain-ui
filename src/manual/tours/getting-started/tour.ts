@@ -40,6 +40,7 @@ export default defineTour({
       title: "Connections and shunts",
       target: "diagram.canvas",
       placement: "right",
+      ui: [{ tab: "viz", value: "diagram" }],
       diagramHighlight: ["DA", "FO", "VSD"],
     },
     {
