@@ -38,6 +38,19 @@ describe("heart read-outs", () => {
     expect(items.some((i) => /ovale|VSD/.test(i.label))).toBe(false);
     expect(flowList(read, null, 70)[0].value).toBe("0.7 L/min");
   });
+  it("lists every way out of the heart in Fallot, and no LV in HLHS", () => {
+    const m = new BeatMeter();
+    const q: Record<string, number> = { lvot: 0.6, rvao: 0.4, ascending: 1, rvot: 0.2, duct: 0.4, paLeft: 0.3, paRight: 0.3 }; // L/min
+    const v = STREAMS.map((s) => ((q[s.id] ?? 0) / 60) * 0.005);
+    for (let i = 0; i < 301; i++) m.add(0.005, i % 100, 60, 60, v);
+    const read = from({ "Pda.diameter_ao": 2, "Pda.diameter_pa": 2, "Monitor.flows.rvo": 1.2 });
+    const tof = flowList(read, m, 4, "tof");
+    expect(tof.map((i) => i.label)).toEqual(["LV to aorta", "RV to aorta", "RV to PA", "Duct", "Qp:Qs"]);
+    expect(tof.slice(0, 3).map((i) => i.value)).toEqual(["150 mL/kg/min", "100 mL/kg/min", "50 mL/kg/min"]);
+    expect(tof.at(-1)!.value).toBe("1.0"); // 0.6 / (1 - 0.4)
+    expect(flowList(read, m, 4, "hlhs")[0].label).toBe("RV output");
+    expect(labelsOf(() => NaN, { lv: 5, rv: 5 }, "hlhs").lv).toBeUndefined();
+  });
   it("takes a stale saturation from the O2 content", () => {
     const hb = Object.fromEntries(["AA", "LV"].map((k) => [`${k}.solutes.hemoglobin`, 10]));
     expect(so2Of("lv", from({ ...hb, "AA.so2": 97, "AA.to2": 9.6, "LV.to2": 9.6, "LV.so2": 12 }))).toBeCloseTo(97);

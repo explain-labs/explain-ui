@@ -74,4 +74,21 @@ describe("heart geometry", () => {
     const o = outline({ ...REF, lv: NaN, rv: 0, la: -1, ra: NaN, ao: NaN, pa: NaN, septum: NaN, mitral: NaN });
     for (const p of [...o.lv, ...o.rv, ...o.la, ...o.ra, ...o.aorta.line]) expect(Number.isFinite(p.x + p.y)).toBe(true);
   });
+  it("opens both ventricles into the overriding aorta, with the crest a defect's width below it", () => {
+    const o = outline({ ...REF, anatomy: "tof", rvot: 0.29, vsd: 0.65 });
+    const { a, b } = o.valves.aortic;
+    expect(a.x).toBeLessThan(o.override!.crestL.x); // reaches over the RV side of the septum
+    expect(b.x).toBeGreaterThan(o.override!.crestR.x);
+    const crest = (vsd: number) => outline({ ...REF, anatomy: "tof", rvot: 0.29, vsd }).override!.crestL.y;
+    expect(crest(0.65)).toBeGreaterThan(crest(0.3));
+    expect(o.paTrunk!.width).toBeLessThan(o.paTrunk!.width2);
+    expect(o.rvWall).toBeGreaterThan(outline(REF).rvWall * 1.5);
+    expect(outline({ ...REF, anatomy: "tof", rvot: 0, vsd: 0.65 }).atresia.pulmonary).toBe(true);
+  });
+  it("keeps the rudimentary LV of hlhs small and still", () => {
+    const o = (lv: number) => outline({ ...REF, anatomy: "hlhs", lv });
+    expect(area(o(1.7).lv)).toBeLessThan(0.2 * area(outline(REF).lv));
+    expect(o(1.2).lv).toEqual(o(1.7).lv);
+    expect(o(1.7).aortaRoot!.width).toBeLessThan(0.4 * o(1.7).aorta.width);
+  });
 });

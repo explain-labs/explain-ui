@@ -76,11 +76,17 @@ read-only and needs nothing from the engine beyond the existing streams.
   `heartReadouts` in the layout store, so it survives a change of patient. Pressures (mmHg) and outputs are the
   engine's `Monitor` values. Measured in the view itself: end-diastolic pressure (at the start of the
   beat), shunt flows (whole beats covering at least 5 s, with both directions when the smaller is over 5 % of the
-  larger) and Qp:Qs (branch pulmonary flow / (LV output - duct)). Up to 20 kg in mL/kg/min, above in L/min.
+  larger) and Qp:Qs (branch pulmonary flow / (flow into the aorta - duct)). Up to 20 kg in mL/kg/min, above in L/min.
 - **Saturations.** The engine keeps `so2` fresh only in AA, PA, SVC, IVCI, RAIVCI and RASVC. LV, LA and RV
   follow from their O2 content against AA or PA.
-- **Not supported yet.** An overriding aorta (ToF) and a hypoplastic left heart: `heartViewSupport` returns
-  the message that is shown instead.
+- **Malformations.** `buildOf` reads the anatomy from the open connections, not from the scenario's name:
+  - *Tetralogy of Fallot* (`RV_AA` open): the aorta overrides the septum, the RV wall is thick and the outflow tract
+    is as narrow as the open area of `RV_PA`; with `RV_PA` closed it is pulmonary atresia. The flow list shows the
+    three ways out: LV to aorta, RV to aorta, RV to PA.
+  - *HLHS* (`LV_AA` and `RV_AA` both closed): atretic mitral and aortic valve, a thin ascending aorta that fills
+    backwards with the coronary flow (`AA_COR`), and a small grey LV without numbers. The phases under the ECG
+    follow the RV. The LV has a fixed size: the engine keeps a normal, stagnant volume in it.
+- **No heart view.** `heartViewSupport` returns the message for a model without four chambers.
 
 Drawing: [RenderLayer](./RenderLayer.md#heartrenderer-canvas-heart). Tests: `heartGeometry.test.ts`,
 `heartReadouts.test.ts`, `heartSignals.test.ts` (every watched path exists in every shipped scenario),
