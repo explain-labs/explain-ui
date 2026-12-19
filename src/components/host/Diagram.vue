@@ -190,12 +190,15 @@ function applyPlacentaView() {
   adapter.setGroupVisible(PLACENTA_DIAGRAM.group, placentaShown);
 }
 
+let mounts = 0; // counts mounts and teardowns: a mount that is no longer the latest stops
 async function mountRenderer(diagram: any) {
   if (!diagram || !el.value) return;
+  const mine = ++mounts;
   const { DiagramRenderer } = await import("@/render/DiagramRenderer");
+  if (mine !== mounts || !el.value) return;
   adapter = new DiagramRenderer(el.value, diagram);
   currentDiagram = diagram;
-  await adapter.init();
+  if (!(await adapter.init())) return;
   adapter.setHoverCallback((name, x, y) => {
     hover.value = name ? { name, x, y } : null;
   });
@@ -247,6 +250,7 @@ async function mountRenderer(diagram: any) {
 }
 
 function teardown() {
+  mounts++;
   hover.value = null;
   if (adapter) {
     diagramStore.unregister(adapter);
