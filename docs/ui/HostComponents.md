@@ -10,6 +10,7 @@
 | `LoopChart.vue` | X-Y loop host (PV loop): pick an x and a y series; presets, CSV. Drives one `LoopRenderer` |
 | `Monitor.vue` | Bedside-monitor host: six fixed waveform lanes + slow-stream numerics. Drives a `MonitorRenderer` |
 | `sle6000/Sle6000Screen.vue` | SLE6000 ventilator replica (center pane): the device's touchscreen, driving the engine's `Sle6000` model. Drives a `Sle6000Renderer` |
+| `doppler/DopplerScreen.vue` | Echo Doppler screen (center pane) on the engine's read-only `Doppler` probe. Drives a `DopplerRenderer` |
 | `Diagram.vue` | PixiJS circulation diagram + editor toolbar/inspector. Lazily mounts `DiagramRenderer`; bridges live edits to the engine |
 
 Supporting: `src/composables/useChartParams.ts` (model/param catalog + presets) and `src/stores/diagram.ts` (publishes the live diagram renderer to the bot pipeline).
@@ -60,6 +61,35 @@ It builds a `MonitorRenderer` from a `LANES: MonitorLane[]` array and split fast
 - **Re-watch on rebuild:** `watch(modelReady, ...)` re-issues `watchProps`/`watchSlow` because each engine `build()` resets the `DataCollector` watchlist.
 
 `Monitor.vue` lanes: ECG, SpO₂ pre/post, ABP (post-ductal AD, max/min with mean sub), Resp, CO₂; signals are the `Monitor.signals.*` purpose-built waveforms, numerics are `Monitor.*` slow values. It has a **sweep** window select → `setWindow`.
+
+## doppler/ — the echo Doppler screen
+
+The `doppler` tab shows the velocities of the engine's [`Doppler`](../../explain-engine/docs/Doppler.md)
+probe as a spectral trace. It is read-only: nothing on this screen changes the patient.
+
+- **Who makes what.** The engine gives the velocity (fast stream, `Doppler.velocity.<site>`) and the
+  measurements of each beat (slow stream, `Doppler.beat.*`). Filling, speckle and noise are drawn by
+  [`dopplerSpectrum.ts`](./RenderLayer.md#dopplerrenderer-canvas-spectrum) and carry no physiology.
+- **Sites.** `dopplerSites.ts` holds the nine sites with their orientation (duct left to right and
+  inflow above the baseline, outflow below), usual mode and the results that fit. A dashed button is a
+  site without flow in this patient. A new patient opens on
+  the site the user chose, else the duct, else the first site with flow.
+- **PW / CW.** PW aliases: its whole scale is limited to 250 cm/s (`PW_MAX_SPAN`, about a 6 MHz probe
+  at 4 cm depth). CW doesn't alias. A site too fast for PW opens in CW.
+- **Auto scale** fits the last beat and everything recorded (up to 10 s), as some sites vary with breathing.
+- **Freeze** holds the picture and its read-outs, in time order. Site, scale, gain and filter still
+  work on a frozen picture, because the renderer keeps the recording of every site. Unfreezing starts a
+  new trace.
+- **Calipers** (frozen): velocity + gradient, time, traced VTI; up to four, then the oldest goes.
+  They read the scale, so an aliased velocity measures wrong, as on a real machine.
+- **Model curve** draws the model's own velocity over the spectrum.
+- **Watches** start when the tab is first opened, and again after every build.
+- **New patient.** `MainPage` rebuilds its tabs on `modelReady`, before the new state is in. The screen asks for
+  a state on mount and shows nothing of the old patient until it arrives.
+- **Older saved patients** have no probe; the screen says so and asks to load the scenario again.
+
+The noise setting is kept in `localStorage` (`explain.doppler.noise`). Tests: `dopplerSites.test.ts`,
+`dopplerSpectrum.test.ts`.
 
 ## sle6000/ — the SLE6000 ventilator screen
 

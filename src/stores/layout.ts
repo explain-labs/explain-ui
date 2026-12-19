@@ -8,7 +8,7 @@ export type LayoutColumn = "control" | "viz" | "monitor";
 
 export const useLayoutStore = defineStore("layout", () => {
   const controlTab = ref("editor"); // editor | tasks | ecls | resuscitation | pregnancy | scaler | events
-  const vizTab = ref("diagram"); // diagram | chart | loop | chat | builder | sle6000 | docs
+  const vizTab = ref("diagram"); // diagram | chart | loop | chat | builder | sle6000 | doppler | docs
   const monitorTab = ref("monitoring"); // monitoring | monitor
 
   const tabs = { control: controlTab, viz: vizTab, monitor: monitorTab };

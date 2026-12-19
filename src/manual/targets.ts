@@ -25,6 +25,7 @@ export const TOUR_TARGETS = [
   "tab.viz.loop",
   "tab.viz.chat",
   "tab.viz.sle6000",
+  "tab.viz.doppler",
   "tab.viz.docs",
   "tab.monitor.monitoring",
   "tab.monitor.monitor",
