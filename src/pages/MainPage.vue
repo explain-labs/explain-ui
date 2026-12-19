@@ -39,6 +39,7 @@ import LoopChart from "@/components/host/LoopChart.vue";
 import Monitor from "@/components/host/Monitor.vue";
 import DocViewer from "@/components/host/DocViewer.vue";
 import Sle6000Screen from "@/components/host/sle6000/Sle6000Screen.vue";
+import DopplerScreen from "@/components/host/doppler/DopplerScreen.vue";
 import { listLessons } from "@/lessons/index";
 import { t as tl } from "@/lessons/i18n";
 import { useLayoutStore } from "@/stores/layout";
@@ -514,6 +515,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             <Tab value="sle6000" data-tour="tab.viz.sle6000" v-tooltip.top="'SLE6000 ventilator'" aria-label="SLE6000 ventilator">
               <i class="pi pi-tablet"></i>
             </Tab>
+            <Tab value="doppler" data-tour="tab.viz.doppler" v-tooltip.top="'Echo Doppler'" aria-label="Echo Doppler">
+              <i class="pi pi-wave-pulse"></i>
+            </Tab>
             <Tab value="docs" data-tour="tab.viz.docs" v-tooltip.top="'Documentation'" aria-label="Documentation">
               <i class="pi pi-book"></i>
             </Tab>
@@ -536,6 +540,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             </TabPanel>
             <TabPanel value="sle6000">
               <Sle6000Screen />
+            </TabPanel>
+            <TabPanel value="doppler">
+              <DopplerScreen />
             </TabPanel>
             <TabPanel value="docs">
               <DocViewer />

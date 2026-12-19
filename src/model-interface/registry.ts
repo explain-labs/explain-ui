@@ -6617,6 +6617,71 @@ export const MODEL_INTERFACES: Record<string, InterfaceField[]> = {
       "readonly": true
     }
   ],
+  "Doppler": [
+    {
+      "target": "model_type",
+      "type": "string",
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true,
+      "caption": "model type"
+    },
+    {
+      "target": "description",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": true,
+      "caption": "description"
+    },
+    {
+      "target": "is_enabled",
+      "type": "boolean",
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": false,
+      "caption": "enabled"
+    },
+    {
+      "caption": "jet onset (% of peak)",
+      "target": "onset_fraction",
+      "type": "number",
+      "delta": 1,
+      "factor": 100,
+      "rounding": 0,
+      "ll": 1,
+      "ul": 25,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "slowest flow counted (m/s)",
+      "target": "reverse_threshold",
+      "type": "number",
+      "delta": 0.01,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0,
+      "ul": 0.2,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "no-beat timeout (s)",
+      "target": "beat_timeout",
+      "type": "number",
+      "delta": 0.5,
+      "factor": 1,
+      "rounding": 1,
+      "ll": 1,
+      "ul": 30,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    }
+  ],
   "Monitor": [
     {
       "target": "model_type",

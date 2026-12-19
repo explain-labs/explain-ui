@@ -12,6 +12,7 @@
 | `SleLoopRenderer.ts` | SLE6000 loop (V/P, F/V, F/P): one signal against another per breath. Breath edges come from `Ventilator.ncc_insp` and HFO cycle edges from `Ventilator._hfo_phase` (`sleLoopBuffer.ts`, unit-tested). It overlays the last 3 breaths fading, a white saved loop, and axes snapped to round ranges |
 | `SleTrendRenderer.ts` | SLE6000 trends: four display lines of up to two trends from the session `TrendStore` (`sle6000/sleTrends.ts`), per-pixel min/max, a cursor and value boxes, and a locator bar. Redrawn on a 250 ms timer when the store or the view changes (not the RealtimeBus; trends move at 1 Hz) |
 | `MonitorRenderer.ts` | Bedside-monitor sweep renderer — stacked waveform lanes with a shared sweep head + big slow-stream numerics gutter. Used by `Monitor.vue` |
+| `DopplerRenderer.ts` + `dopplerSpectrum.ts` | Spectral Doppler sweep with ECG, velocity scale and calipers; the pure, seeded, unit-tested function that makes one spectrum column. Used by `DopplerScreen.vue` |
 | `DiagramRenderer.ts` | PixiJS v8 adapter for the sprite circulation diagram (viewer + editor): compartments scaled by volume, tinted by `to2`; connectors with streaming flow dots |
 | `diagramConstants.ts` | Shared editor constants: `PICTOS`, `PATH_TYPES`, `LAYOUT_PATCH_WHITELIST` |
 
@@ -111,6 +112,22 @@ interface MonitorLane {
 `onRegistry` resolves each lane's `signal` → slot index. Per row, time maps to a column `c = floor((time mod windowS)/windowS * plotW)`; the lane's value is written into `cols[li][c]` and `filled[li][c]=1`. `draw()` renders each lane (autoscale or `fixedRange`), the numerics gutter (`GUTTER = 132` px right column), and the shared sweep marker. `setWindow` re-allocs the width-keyed column store; the store is also reset on resize.
 
 `setHighlight(indices)` frames lanes in amber, with an amber caption and a gentle pulse, so a lesson step can point at them. The pulse only animates while frames arrive; a paused sim shows a static frame.
+
+## DopplerRenderer (canvas spectrum)
+
+Constructed with a list of watch paths: `[0]` is the ECG, the rest the velocity of each Doppler site.
+
+- **Recording.** A ring keeps the last 10 s of every path, so `setChannel` (site) and `setView` (scale, gain,
+  filter, sweep, invert) redraw the whole picture from it, at most once per animation frame. A step in model
+  time over 0.25 s (fast-forward, another patient) starts a new recording.
+- **Columns.** Each pixel column has an absolute number on the model's time axis, which is also the seed of its
+  speckle: a redraw gives the same picture. Live, only new columns are computed.
+- **`dopplerSpectrum.ts`.** `spectrumColumn` spreads the velocities of about 8 ms over a velocity profile, adds
+  slower blood along the beam (more in CW), broadening, speckle, a noise floor, the wall filter and a 45 dB grey
+  scale, after the method in [arXiv 2609.20858](https://doi.org/10.48550/arXiv.2609.20858). The amount of filling and noise was set by eye.
+- **Frozen.** `setFrozen(true)` stops recording and lays the picture out in time order; `pointAt` turns a pointer
+  position into time and velocity, `setCalipers` draws the measurements.
+- **Hidden tab.** With zero width it records but doesn't draw.
 
 ## DiagramRenderer (PixiJS v8)
 

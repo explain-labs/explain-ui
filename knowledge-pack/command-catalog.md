@@ -24,7 +24,7 @@ Rules of thumb:
   compose with interventions and weight-scaling. E.g. stiffer LV → `LV.el_max_factor_ps` 1.3.
 - Only fields listed here are accepted; readonly measured-outputs and structural wiring are omitted.
 
-Snapshot: **45 model_types**, **525 settable params**, **53 functions**
+Snapshot: **46 model_types**, **529 settable params**, **53 functions**
 (+ 71 Guided commands, 7 diagram actions). Regenerate with `node scripts/build_command_catalog.mjs`.
 
 ---
@@ -291,6 +291,14 @@ _setProp_:
 - `u_vol_factor_ps` — unstressed volume factor (factor)
 - `el_base_factor_ps` — elastance baseline factor (factor)
 - `el_k_factor_ps` — elastance non linear  factor (factor)
+
+### Doppler
+
+_setProp_:
+- `is_enabled` — enabled (boolean)
+- `onset_fraction` — jet onset (% of peak) (number, % of peak, range 1–25) _(extra)_
+- `reverse_threshold` — slowest flow counted (m/s) (number, m/s, range 0–0.2) _(extra)_
+- `beat_timeout` — no-beat timeout (s) (number, s, range 1–30) _(extra)_
 
 ### Drugs
 
