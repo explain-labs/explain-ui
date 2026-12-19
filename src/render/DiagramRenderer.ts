@@ -126,6 +126,7 @@ export class DiagramRenderer implements RendererAdapter {
   private diagram: any;
   private app: Application | null = null;
   private ready = false;
+  private disposed = false;
 
   private comps: Record<string, CompNode> = {};
   private conns: ConnNode[] = [];
@@ -203,11 +204,12 @@ export class DiagramRenderer implements RendererAdapter {
     this.diagram = diagramDefinition;
   }
 
-  /** Async setup: create the Pixi app, preload sprites, build the scene. */
-  async init() {
+  /** Async setup: create the Pixi app, preload sprites, build the scene. False when the
+   *  renderer was disposed meanwhile (another patient was loaded): it must not be used then. */
+  async init(): Promise<boolean> {
     const settings = this.diagram?.settings ?? {};
-    this.app = new Application();
-    await this.app.init({
+    const app = new Application();
+    await app.init({
       resizeTo: this.el,
       antialias: true,
       autoDensity: true,
@@ -216,6 +218,12 @@ export class DiagramRenderer implements RendererAdapter {
       // matches the surrounding UI (incl. theme changes)
       backgroundAlpha: 0,
     });
+    // Pixi throws when an app is destroyed before its init is done, so dispose() leaves it to us
+    if (this.disposed) {
+      app.destroy(true, { children: true });
+      return false;
+    }
+    this.app = app;
     this.el.appendChild(this.app.canvas);
     this.app.stage.sortableChildren = true;
 
@@ -254,6 +262,7 @@ export class DiagramRenderer implements RendererAdapter {
     this.recomputeGeometry();
 
     await this.preloadTextures();
+    if (this.disposed) return false;
     this.buildTextures();
     this.drawBackdrop();
     this.drawGrid();
@@ -265,6 +274,7 @@ export class DiagramRenderer implements RendererAdapter {
     // recompute layout when the canvas resizes
     this.ro = new ResizeObserver(() => this.onResize());
     this.ro.observe(this.el);
+    return true;
   }
 
   private async preloadTextures() {
@@ -1707,6 +1717,7 @@ export class DiagramRenderer implements RendererAdapter {
   }
 
   dispose() {
+    this.disposed = true;
     this.ready = false;
     if (this.ro) {
       this.ro.disconnect();
