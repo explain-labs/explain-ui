@@ -1,5 +1,6 @@
-import { BOX, outline, spline, type Cone, type HeartShape, type Hole, type Override, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
+import { BOX, outline, spline, type Cone, type HeartOutline, type HeartShape, type Hole, type Override, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
 import type { Labels } from "./heartReadouts";
+import { markOf, type Highlight } from "./heartMarks";
 import { STREAMS, streamLines, streaks, type StreamId } from "./heartStreams";
 
 // Paints one moment of the heart view on a 2D canvas. Back to front; each layer is painted in three
@@ -191,6 +192,45 @@ function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number) {
   }
 }
 
+const MARK = "#fbbf24"; // as in the circulation diagram
+/** Lesson pointers: a ring around the part and a line to its caption in the margin (`from`..`to` is the
+ *  visible width in design px). */
+function marks(ctx: CanvasRenderingContext2D, h: Highlight, o: HeartOutline, k: number, from: number, to: number) {
+  const size = Math.max(25, 13 / k);
+  const pulse = 0.7 + 0.3 * Math.sin(performance.now() / 350);
+  const todo = h.names.flatMap((n) => {
+    const m = markOf(n, o);
+    return m ? [{ ...m, caption: h.labels[n] ?? "" }] : [];
+  });
+  ctx.font = `600 ${size}px system-ui, sans-serif`;
+  ctx.textBaseline = "middle";
+  for (const { ring, side, y, caption } of todo) {
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = MARK;
+    ctx.lineWidth = 5;
+    ctx.stroke(path(ring, true));
+    ctx.globalAlpha = 1;
+    if (!caption) continue;
+    const left = side === "left";
+    const lines = caption.split(" ");
+    const wide = Math.max(...lines.map((l) => ctx.measureText(l).width)) + size * 0.7;
+    const tall = lines.length * size * 1.15 + size * 0.4;
+    const x = left ? from + 4 : to - wide - 4;
+    const edge = { x: left ? x + wide : x, y };
+    const near = ring.reduce((a, b) => (Math.hypot(b.x - edge.x, b.y - edge.y) < Math.hypot(a.x - edge.x, a.y - edge.y) ? b : a));
+    for (const [color, width] of [["rgb(10 8 12 / 0.7)", 6], [MARK, 2.5]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke(path([edge, near], false));
+    }
+    ctx.fillStyle = "rgb(16 14 20 / 0.88)";
+    ctx.fillRect(x, y - tall / 2, wide, tall);
+    ctx.fillStyle = MARK;
+    ctx.textAlign = left ? "left" : "right";
+    lines.forEach((l, i) => ctx.fillText(l, left ? x + size * 0.35 : x + wide - size * 0.35, y + (i - (lines.length - 1) / 2) * size * 1.15));
+  }
+}
+
 /** tof: opens the septum under the overriding aorta: the blood of the RV runs into that of the LV. */
 function overridden(ctx: CanvasRenderingContext2D, o: Override, ring: Valve, rv: CanvasGradient, lv: CanvasGradient) {
   const mid = (p: Pt, q: Pt, f: number): Pt => ({ x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f });
@@ -251,7 +291,7 @@ function cone(t: Cone): Pt[] {
   return [...a, ...b.reverse()];
 }
 
-export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, shape: HeartShape, tint: HeartTint, motions: Motions = {}, text: HeartText | null = null) {
+export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, shape: HeartShape, tint: HeartTint, motions: Motions = {}, text: HeartText | null = null, highlight: Highlight | null = null) {
   const k = Math.min(w / BOX.w, h / BOX.h);
   ctx.save();
   ctx.translate((w - BOX.w * k) / 2 - BOX.x * k, (h - BOX.h * k) / 2 - BOX.y * k);
@@ -374,6 +414,10 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     membrane(ctx, { x: x - 11, y: y + 3 }, { x: x + 11, y: y - 3 }, 7);
   } else leaflets(ctx, v.aortic, 6.5);
   if (!o.atresia.pulmonary) leaflets(ctx, v.pulmonary, o.override ? 5 : 6.5);
+  if (highlight) {
+    const margin = (w / k - BOX.w) / 2;
+    marks(ctx, highlight, o, k, BOX.x - margin, BOX.x + BOX.w + margin);
+  }
   if (text) labels(ctx, text, k);
   ctx.restore();
 }

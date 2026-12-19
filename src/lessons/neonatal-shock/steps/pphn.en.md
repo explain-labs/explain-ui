@@ -6,7 +6,7 @@ Press **PPHN: PVR ×3**.
 
 [[action:pphn]]
 
-> Compare the pre- and post-ductal saturations. Which way do the arrows in the duct and the foramen ovale run now (diagram)?
+> Compare the pre- and post-ductal saturations. Which way do the streaks in the duct and the foramen ovale run now (heart)?
 
 [[reveal]]
 
@@ -16,7 +16,7 @@ Support the systemic side: **Increase SVR (×1.5)** (what a vasopressor does).
 
 [[action:svr-up]]
 
-> What happens in the duct (diagram) and to the post-ductal saturation?
+> What happens in the duct (heart) and to the post-ductal saturation?
 
 [[reveal]]
 

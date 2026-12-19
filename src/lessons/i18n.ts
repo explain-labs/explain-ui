@@ -73,6 +73,7 @@ export const UI = {
   enlarge: { nl: "Klik voor een grotere afbeelding", en: "Click to enlarge" },
   patient: { nl: "Patiënt", en: "Patient" },
   diagram: { nl: "Diagram", en: "Diagram" },
+  heart: { nl: "Hart", en: "Heart" },
   ventilator: { nl: "Beademing", en: "Ventilator" },
   vitals: { nl: "Monitor", en: "Monitor" },
   paper: { nl: "Artikel", en: "Paper" },

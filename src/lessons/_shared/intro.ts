@@ -1,15 +1,15 @@
 import type { LessonStep } from "@/lessons/types";
 
-// Reusable "how to read Explain" orientation: the diagram, its shunts, and the
+// Reusable "how to read Explain" orientation: the heart, its shunts, and the
 // monitor. Lessons prepend these (`steps: [...introSteps(), …]`). Markdown lives
 // in _shared/steps/. Highlighted names that a scenario lacks (e.g. no VSD) are
 // simply skipped by the renderer, so the steps work across lesions.
 export function introSteps(): LessonStep[] {
   return [
     {
-      id: "read-diagram",
+      id: "read-heart",
       source: "_shared",
-      title: { nl: "Het diagram lezen", en: "Reading the diagram" },
+      title: { nl: "Het hart lezen", en: "Reading the heart" },
       diagramHighlight: ["LA", "RA", "LV", "RV"],
     },
     {

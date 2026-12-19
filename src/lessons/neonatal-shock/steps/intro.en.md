@@ -16,4 +16,4 @@ Find these on the right: **LV stroke volume**, **LV output**, **SvO₂** (mixed 
 
 **How the cases work.** Each case starts with a story only: start it, look at the numbers, and try for yourself what helps. After that comes the explanation, step by step.
 
-All treatment targets are under **Interventions** (fluids, blood, contractility, diastolic function, SVR, PVR, duct, foramen ovale). There you can also start **VA- or VV-ECMO**, and **intubate and ventilate**: the baby is then sedated and stops breathing by itself, and the **Ventilator** tab above the diagram shows the SLE6000, where you can change the settings.
+All treatment targets are under **Interventions** (fluids, blood, contractility, diastolic function, SVR, PVR, duct, foramen ovale). There you can also start **VA- or VV-ECMO**, and **intubate and ventilate**: the baby is then sedated and stops breathing by itself, and the **Ventilator** tab above the heart shows the SLE6000, where you can change the settings.

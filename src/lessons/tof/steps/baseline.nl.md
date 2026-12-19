@@ -9,6 +9,6 @@ Het tabblad **Anatomie**, naast Les, heeft twee tekeningen van deze kenmerken. D
 
 Door de nauwe RVOT bereikt weinig bloed de longen. Blauw bloed uit de rechterventrikel gaat in plaats daarvan naar de aorta (een rechts-linksshunt), en de longen krijgen hun bloed vooral via de **ductus arteriosus**, van de aorta naar de a. pulmonalis. De baby krijgt **prostaglandine E1**, dat de ductus openhoudt.
 
-Het VSD, de overrijdende aorta, de RVOT-obstructie en de ductus zijn nu gemarkeerd in het diagram.
+Het VSD, de overrijdende aorta, de RVOT-obstructie en de ductus zijn nu gemarkeerd in het hart.
 
 > Kijk naar de monitor: de saturatie is ongeveer 78 %. Vergelijk de stroming door de RVOT met die door de ductus. Welke levert het grootste deel van de longdoorbloeding?

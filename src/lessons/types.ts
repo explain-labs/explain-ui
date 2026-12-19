@@ -4,7 +4,7 @@ import type { TaskCategory } from "@/services/commonTasks";
 import type { Intervention } from "@/lessons/interventions";
 
 // what the lesson page's centre column can show
-export type CentreTab = "diagram" | "sle6000";
+export type CentreTab = "diagram" | "heart" | "sle6000";
 
 // One thing a lesson does to the engine. Lesson actions, step `onEnter` hooks
 // and interventions are all lists of ops, applied in order by useLesson.
@@ -113,7 +113,8 @@ export interface LessonStep {
   image?: { file: string; caption?: L10n }; // file in the lesson's img/ folder
   actions?: LessonAction[];
   highlight?: string[]; // numeric paths (props[0]) to ring while on this step
-  diagramHighlight?: string[]; // diagram component/connector names to point at
+  // diagram component/connector names to point at; the heart knows those in render/heartMarks.ts
+  diagramHighlight?: string[];
   // captions for highlighted diagram names; merged over the shared names in
   // diagramLabels.ts. Set a name to "" to highlight it without a caption.
   diagramLabels?: Record<string, L10n>;

@@ -1,5 +1,5 @@
 import { FLOW_PATHS } from "./heartStreams";
-import { MONITOR_PATHS, SO2_PATHS } from "./heartReadouts";
+import { ECMO_FLOW, MONITOR_PATHS, SO2_PATHS } from "./heartReadouts";
 import { TINT_KEYS, TINT_SOURCE, type Read } from "./heartTint";
 import { septumOf, sizeOf, REF, type Anatomy, type HeartShape } from "./heartGeometry";
 
@@ -29,6 +29,7 @@ export const SLOW_PATHS: string[] = [
   DUCT_AO, DUCT_PA, FO, VSD, RVOT, RVOT_OPEN,
   ...SO2_PATHS,
   ...MONITOR_PATHS,
+  ECMO_FLOW,
   SCALING,
 ];
 export type Shunts = Pick<HeartShape, "ductAo" | "ductPa" | "fo" | "vsd" | "rvot">;

@@ -8,10 +8,16 @@ import { ECG_PATHS, HeartEcgRenderer, PHASE_COLOUR } from "@/render/HeartEcgRend
 import { HeartRenderer } from "@/render/HeartRenderer";
 import { flowList, labelsOf, measured, PHASE_NAME, type FlowItem } from "@/render/heartReadouts";
 import { FAST_PATHS, SLOW_PATHS, annulusOf, buildOf, heartViewSupport, scalingOf } from "@/render/heartSignals";
+import type { Highlight } from "@/render/heartMarks";
+import { heartText, type HeartLang } from "@/render/heartNames";
 import type { Read } from "@/render/heartTint";
 
-// The animated heart (Heart tab). Read-only: nothing here changes the patient.
-const props = withDefaults(defineProps<{ height?: string; minHeight?: string }>(), { minHeight: "360px" });
+// The animated heart (Heart tab, lessons). Read-only: nothing here changes the patient.
+const props = withDefaults(defineProps<{ height?: string; minHeight?: string; lang?: HeartLang; highlight?: Highlight }>(), {
+  minHeight: "360px",
+  lang: "en",
+});
+const tr = (text: string) => heartText(text, props.lang);
 
 const { watch: watchProps, watchSlow, slowValues, modelState, modelReady, isRunning, refreshState } = useExplain();
 const { addRenderer, removeRenderer } = useRealtimeBus();
@@ -54,6 +60,7 @@ function updateReadouts(read: Read | null = lastRead) {
   flows.value = flowList(values, renderer.meter, Number((modelState.value as any)?.weight), build.value.anatomy);
 }
 watch(show, () => updateReadouts());
+watch(() => props.highlight, (h) => renderer?.setHighlight(h ?? null));
 
 let annulus = 0; // of the patient as loaded, without later scaling
 let previous: unknown = null; // the last slow payload of the patient before this one
@@ -110,6 +117,7 @@ watch(slowValues, (arr: any) => {
 
 onMounted(() => {
   renderer = new HeartRenderer(el.value!);
+  renderer.setHighlight(props.highlight ?? null);
   ecg = new HeartEcgRenderer(ecgEl.value!);
   addRenderer(renderer);
   addRenderer(ecg);
@@ -139,34 +147,35 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex flex-col gap-2">
-    <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Read-outs">
+    <div class="flex items-center gap-1.5 flex-wrap" role="group" :aria-label="tr('Read-outs')">
       <ToggleButton
         v-for="g in GROUPS"
         :key="g.key"
         v-model="show[g.key]"
-        v-tooltip.top="g.hint"
-        :on-label="g.label"
-        :off-label="g.label"
+        v-tooltip.top="tr(g.hint)"
+        :on-label="tr(g.label)"
+        :off-label="tr(g.label)"
         :disabled="!!message"
         size="small"
       />
     </div>
     <div class="relative w-full" :style="{ height, minHeight: props.minHeight }">
-      <div ref="el" class="absolute inset-0" role="img" aria-label="Animated heart"></div>
-      <p v-if="message" class="absolute inset-0 flex items-center justify-center text-sm opacity-70">{{ message }}</p>
+      <div ref="el" class="absolute inset-0" role="img" :aria-label="tr('Animated heart')"></div>
+      <p v-if="message" class="absolute inset-0 flex items-center justify-center text-sm opacity-70">{{ tr(message) }}</p>
+      <slot />
     </div>
     <div v-show="show.ecg && !message">
-      <div ref="ecgEl" class="w-full h-12" role="img" aria-label="ECG with the phase of the heart"></div>
-      <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs list-none p-0 mt-1 mb-0" aria-label="Phases of the heart cycle">
+      <div ref="ecgEl" class="w-full h-12" role="img" :aria-label="tr('ECG with the phase of the heart')"></div>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs list-none p-0 mt-1 mb-0" :aria-label="tr('Phases of the heart cycle')">
         <li v-for="(name, phase) in PHASE_NAME" :key="phase" class="flex items-center gap-1.5">
           <span class="inline-block w-2.5 h-2.5" :style="{ background: PHASE_COLOUR[phase] }" aria-hidden="true"></span>
-          <span class="opacity-70">{{ name }}</span>
+          <span class="opacity-70">{{ tr(name) }}</span>
         </li>
       </ul>
     </div>
     <dl v-if="show.flows && flows.length" class="flex flex-wrap gap-x-5 gap-y-1 text-sm m-0">
       <div v-for="f in flows" :key="f.label">
-        <dt class="text-xs opacity-70">{{ f.label }}</dt>
+        <dt class="text-xs opacity-70">{{ tr(f.label) }}</dt>
         <dd class="m-0 font-semibold tabular-nums">{{ f.value }}</dd>
         <dd v-if="f.note" class="m-0 text-xs opacity-70 tabular-nums">{{ f.note }}</dd>
       </div>
