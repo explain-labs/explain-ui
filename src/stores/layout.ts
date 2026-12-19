@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { reactive, ref } from "vue";
 
 // Active tab of each MainPage column. Lives in a store (not local refs) so the
 // interactive manual (useTour) can switch tabs before spotlighting something
@@ -8,8 +8,11 @@ export type LayoutColumn = "control" | "viz" | "monitor";
 
 export const useLayoutStore = defineStore("layout", () => {
   const controlTab = ref("editor"); // editor | tasks | ecls | resuscitation | pregnancy | scaler | events
-  const vizTab = ref("diagram"); // diagram | chart | loop | chat | builder | sle6000 | doppler | docs
+  const vizTab = ref("diagram"); // diagram | heart | chart | loop | chat | builder | sle6000 | doppler | docs
   const monitorTab = ref("monitoring"); // monitoring | monitor
+
+  // read-outs shown on the Heart tab; kept here because the page rebuilds its tabs for every patient
+  const heartReadouts = reactive({ pressures: true, saturations: true, flows: true, ecg: true });
 
   const tabs = { control: controlTab, viz: vizTab, monitor: monitorTab };
   function setTab(column: LayoutColumn, value: string) {
@@ -19,5 +22,5 @@ export const useLayoutStore = defineStore("layout", () => {
     return tabs[column].value;
   }
 
-  return { controlTab, vizTab, monitorTab, setTab, getTab };
+  return { controlTab, vizTab, monitorTab, heartReadouts, setTab, getTab };
 });

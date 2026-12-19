@@ -1,0 +1,147 @@
+import type { HeartOutline, Pt } from "./heartGeometry";
+import { PX_PER_ANNULUS, spline } from "./heartGeometry";
+import type { Read, TintKey } from "./heartTint";
+
+// The moving blood: small streaks on fixed lines through the chambers and vessels. A streak moves by
+// the volume that passed, so it speeds up in a narrow vessel, turns back with the flow and stands still
+// when the flow stops.
+
+export type StreamId =
+  | "svc" | "ivc" | "tricuspid" | "rvot" | "paTrunk" | "paLeft" | "paRight"
+  | "pvRightUp" | "pvRightLow" | "pvLeftUp" | "pvLeftLow" | "mitral" | "lvot" | "ascending" | "arch"
+  | "descending" | "neck0" | "neck1" | "neck2" | "duct" | "fo" | "vsd";
+
+export interface StreamDef {
+  id: StreamId;
+  flows: string[]; // resistors whose flow adds up to the stream (+ = along the line)
+  share: number; // part of that flow on this line
+  from: TintKey; // colour when it flows forward
+  to: TintKey; // colour when it flows back
+}
+const def = (id: StreamId, flows: string[], from: TintKey, to: TintKey, share = 1): StreamDef => ({ id, flows, share, from, to });
+const HEAD = ["AA_BR_ART", "AA_RUB"];
+export const STREAMS: StreamDef[] = [
+  def("svc", ["SVC_RASVC"], "svc", "ra"),
+  def("ivc", ["IVCI_RAIVCI"], "ivc", "ra"),
+  def("tricuspid", ["RAIVCI_RV", "RASVC_RV"], "ra", "rv"),
+  def("rvot", ["RV_PA"], "rv", "pa"),
+  def("paTrunk", ["RV_PA"], "pa", "pa"),
+  def("paLeft", ["PA_PAAL"], "pa", "pa"),
+  def("paRight", ["PA_PAAR"], "pa", "pa"),
+  def("pvRightUp", ["PV_LA"], "pv", "la", 0.25),
+  def("pvRightLow", ["PV_LA"], "pv", "la", 0.25),
+  def("pvLeftUp", ["PV_LA"], "pv", "la", 0.25),
+  def("pvLeftLow", ["PV_LA"], "pv", "la", 0.25),
+  def("mitral", ["LA_LV"], "la", "lv"),
+  def("lvot", ["LV_AA"], "lv", "ao"),
+  def("ascending", ["LV_AA"], "ao", "ao"),
+  def("arch", ["AA_AAR"], "ao", "ao"),
+  def("descending", ["AAR_AD"], "ao", "ao"),
+  def("neck0", HEAD, "ao", "ao", 0.45),
+  def("neck1", HEAD, "ao", "ao", 0.25),
+  def("neck2", HEAD, "ao", "ao", 0.3),
+  def("duct", ["AAR_DA"], "ao", "pa"),
+  def("fo", ["LA_RAIVCI", "LA_RASVC"], "la", "ra"),
+  def("vsd", ["VSD"], "lv", "rv"),
+];
+export const FLOW_PATHS = [...new Set(STREAMS.flatMap((s) => s.flows))].map((m) => `${m}.flow`);
+
+/** Flow on a stream (L/s); 0 for what the model does not have. */
+export const flowOf = (s: StreamDef, read: Read) => s.share * s.flows.reduce((q, m) => q + (read(`${m}.flow`) || 0), 0);
+
+// half the true distance: at full speed the eye can't follow the jet through a valve
+const SLOWDOWN = 0.5;
+/** How far (design px) a volume (L) moves the blood in a lumen of this width (design px). */
+export function travel(volL: number, annulusMm: number, width: number): number {
+  if (!(annulusMm > 0) || !(width > 0)) return 0;
+  const d = width / PX_PER_ANNULUS; // lumen in annulus diameters
+  return (SLOWDOWN * PX_PER_ANNULUS * ((volL * 1e6) / annulusMm ** 3)) / ((Math.PI / 4) * d * d);
+}
+
+export interface Line {
+  line: Pt[];
+  width: number; // at the start
+  width2: number; // at the end
+}
+/** The line of every stream in this outline; a shunt that is closed has none. */
+export function streamLines(o: HeartOutline): Partial<Record<StreamId, Line>> {
+  const l = (line: Pt[], width: number, width2 = width): Line => ({ line, width, width2 });
+  const p = (...xy: number[]): Pt[] => spline(Array.from({ length: xy.length / 2 }, (_, i) => ({ x: xy[2 * i], y: xy[2 * i + 1] })), false, 8);
+  const a = o.aorta.line;
+  const cut = (line: Pt[], f0: number, f1: number) => line.slice(Math.round(f0 * (line.length - 1)), Math.round(f1 * (line.length - 1)) + 1);
+  const out: Partial<Record<StreamId, Line>> = {
+    svc: l([...o.svc.line, { x: 300, y: 590 }], o.svc.width),
+    ivc: l([...o.ivc.line, { x: 300, y: 620 }], o.ivc.width),
+    tricuspid: l(p(290, 610, 375, 698, 460, 775, 560, 850), 90),
+    rvot: l(p(560, 830, 530, 720, 497, 592), 78),
+    paTrunk: l(cut(o.paMain.line, 0, 0.56), o.paMain.width),
+    paLeft: l(cut(o.paMain.line, 0.5, 1), o.paMain.width),
+    paRight: l(o.paRight.line, o.paRight.width),
+    pvRightUp: l(o.pulmVeins[0].line, 40),
+    pvRightLow: l(o.pulmVeins[1].line, 40),
+    pvLeftUp: l(o.pulmVeins[2].line, 40),
+    pvLeftLow: l(o.pulmVeins[3].line, 40),
+    mitral: l(p(735, 490, 755, 591, 765, 690, 775, 800), 100),
+    lvot: l(p(745, 790, 690, 700, 617, 595), 78),
+    ascending: l(cut(a, 0, 0.6), o.aorta.width),
+    arch: l(cut(a, 0.55, 0.95), o.aorta.width),
+    descending: l(o.aortaDown.line, o.aortaDown.width),
+    neck0: l(o.arteriesNeck[0].line, o.arteriesNeck[0].width),
+    neck1: l(o.arteriesNeck[1].line, o.arteriesNeck[1].width),
+    neck2: l(o.arteriesNeck[2].line, o.arteriesNeck[2].width),
+  };
+  if (o.duct) out.duct = l(o.duct.line, o.duct.width, o.duct.width2);
+  for (const k of ["fo", "vsd"] as const) {
+    const h = o[k];
+    if (!h) continue;
+    const reach = 45;
+    const at = (d: number): Pt => ({ x: h.center.x + h.flow.x * d, y: h.center.y + h.flow.y * d });
+    out[k] = l([at(-h.depth / 2 - reach), at(0), at(h.depth / 2 + reach)], h.width);
+  }
+  return out;
+}
+
+export interface Streak {
+  x: number;
+  y: number;
+  dx: number; // tail
+  dy: number;
+  fade: number; // 0..1, towards the ends of the line
+}
+// fixed pseudo-random numbers, so a streak keeps its place across the vessel
+const rnd = (i: number, k: number) => {
+  const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+/** The streaks of one line after its blood has moved `offset`; `step` is the last movement. */
+export function streaks(l: Line, offset: number, step: number): Streak[] {
+  const at: number[] = [0];
+  for (let i = 1; i < l.line.length; i++) at.push(at[i - 1] + Math.hypot(l.line[i].x - l.line[i - 1].x, l.line[i].y - l.line[i - 1].y));
+  const len = at[at.length - 1];
+  if (!(len > 0)) return [];
+  const n = Math.max(3, Math.round((len * Math.max(l.width, l.width2)) / 1500));
+  const longest = Math.min(Math.abs(step) * 1.3, 30);
+  const out: Streak[] = [];
+  for (let i = 0; i < n; i++) {
+    const raw = ((i + 0.8 * rnd(i, 1)) / n) * len + offset;
+    const s = ((raw % len) + len) % len;
+    // the tail stays inside the cut end of the vessel
+    const tail = step < 0 ? -Math.min(longest, len - s) : Math.min(longest, s);
+    let k = 1;
+    while (k < at.length - 1 && at[k] < s) k++;
+    const [a, b] = [l.line[k - 1], l.line[k]];
+    const seg = at[k] - at[k - 1] || 1;
+    const f = (s - at[k - 1]) / seg;
+    const [tx, ty] = [(b.x - a.x) / seg, (b.y - a.y) / seg];
+    const half = Math.max(0, (l.width + (l.width2 - l.width) * (s / len)) / 2 - 6);
+    const side = (2 * rnd(i, 2) - 1) * half;
+    out.push({
+      x: a.x + (b.x - a.x) * f - ty * side,
+      y: a.y + (b.y - a.y) * f + tx * side,
+      dx: -tx * tail,
+      dy: -ty * tail,
+      fade: Math.min(1, Math.min(s, len - s) / (0.14 * len)),
+    });
+  }
+  return out;
+}
