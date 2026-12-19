@@ -1,4 +1,5 @@
 import { STREAMS, type StreamId } from "./heartStreams";
+import type { Anatomy } from "./heartGeometry";
 import { saturation, type Read, type TintKey } from "./heartTint";
 
 // The numbers of the heart view. Pressures and outputs are the engine's own monitor read-outs, so they
@@ -42,11 +43,11 @@ export interface Label {
   saturation: string;
 }
 export type Labels = Partial<Record<TintKey, Label>>;
-export function labelsOf(read: Read, edp: { lv: number; rv: number }): Labels {
+export function labelsOf(read: Read, edp: { lv: number; rv: number }, anatomy: Anatomy = "normal"): Labels {
   const sat = (k: TintKey) => `${n0(so2Of(k, read))}%`;
   const artery = (k: string) => `${n0(read(mm(`${k}_pres_max`)))}/${n0(read(mm(`${k}_pres_min`)))} (${n0(read(mm(`${k}_pres_mean`)))})`;
   const chamber = (k: "lv" | "rv") => `${n0(read(mm(`${k}_pres_max`)))}/${n0(edp[k])}`;
-  return {
+  const all: Labels = {
     lv: { name: "LV", pressure: chamber("lv"), saturation: sat("lv") },
     rv: { name: "RV", pressure: chamber("rv"), saturation: sat("rv") },
     la: { name: "LA", pressure: `(${n0(read(mm("la_pres_mean")))})`, saturation: sat("la") },
@@ -56,6 +57,8 @@ export function labelsOf(read: Read, edp: { lv: number; rv: number }): Labels {
     svc: { name: "SVC", pressure: "", saturation: sat("svc") },
     ivc: { name: "IVC", pressure: "", saturation: sat("ivc") },
   };
+  if (anatomy === "hlhs") delete all.lv; // closed off: its numbers mean nothing
+  return all;
 }
 
 // ---- measured beat by beat ------------------------------------------------------------------
@@ -112,15 +115,25 @@ export interface FlowItem {
   note?: string;
 }
 /** Outputs and open shunts. Babies in mL/kg/min, patients over 20 kg in L/min. */
-export function flowList(read: Read, meter: BeatMeter | null, weightKg: number): FlowItem[] {
+export function flowList(read: Read, meter: BeatMeter | null, weightKg: number, anatomy: Anatomy = "normal"): FlowItem[] {
   const big = !(weightKg > 0 && weightKg <= 20);
   const unit = big ? "L/min" : "mL/kg/min";
   const num = (perMin: number) =>
     Number.isFinite(perMin) ? (big ? perMin.toFixed(1) : String(Math.round((perMin * 1000) / weightKg))) : "–";
-  const items: FlowItem[] = [
-    { label: "LV output", value: `${num(read(LVO))} ${unit}` },
-    { label: "RV output", value: `${num(read(RVO))} ${unit}` },
-  ];
+  const beat = (id: StreamId) => `${num((meter?.flow(id)?.net ?? NaN) * 60)} ${unit}`;
+  const items: FlowItem[] =
+    anatomy === "tof"
+      ? // three ways out of two ventricles
+        [
+          { label: "LV to aorta", value: beat("lvot") },
+          { label: "RV to aorta", value: beat("rvao") },
+          { label: "RV to PA", value: beat("rvot") },
+        ]
+      : [
+          ...(anatomy === "hlhs" ? [] : [{ label: "LV output", value: `${num(read(LVO))} ${unit}` }]),
+          { label: "RV output", value: `${num(read(RVO))} ${unit}` },
+        ];
+  const outputs = items.length;
   const open: [string, StreamId, boolean][] = [
     ["Duct", "duct", read("Pda.diameter_ao") > 0 && read("Pda.diameter_pa") > 0],
     ["Foramen ovale", "fo", read("Shunts.diameter_fo") > 0],
@@ -139,10 +152,10 @@ export function flowList(read: Read, meter: BeatMeter | null, weightKg: number):
     if (less > 0.05 * more) item.note = `${num(f.forward * 60)} L→R, ${num(f.back * 60)} R→L`;
     items.push(item);
   }
-  if (items.length > 2 && meter) {
+  if (items.length > outputs && meter) {
     const net = (id: StreamId) => meter.flow(id)?.net ?? NaN;
-    // what the LV ejects minus what leaves through the duct; the caval veins would miss the coronary flow
-    const ratio = (net("paLeft") + net("paRight")) / (net("lvot") - net("duct"));
+    // what goes into the aorta minus what leaves through the duct; the caval veins would miss the coronary flow
+    const ratio = (net("paLeft") + net("paRight")) / (net("ascending") - net("duct"));
     if (Number.isFinite(ratio) && ratio > 0) items.push({ label: "Qp:Qs", value: ratio.toFixed(1) });
   }
   return items;

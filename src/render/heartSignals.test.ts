@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as ModelIndex from "@explain/ModelIndex";
-import { FAST_PATHS, SLOW_PATHS, heartViewSupport } from "./heartSignals";
+import { FAST_PATHS, SLOW_PATHS, buildOf, heartViewSupport, shapeOf, shuntsOf } from "./heartSignals";
 
 // every model of a scenario by name, including the ones nested in composites
 const dir = path.resolve("explain-engine/model_definitions");
@@ -23,10 +23,12 @@ describe("heart view signals in the shipped scenarios", () => {
     it(file, () => {
       const models = modelsOf(file);
       const why = heartViewSupport(models);
-      if (/^(tof|hlhs)/.test(file)) return expect(why).not.toBe("");
       expect(why).toBe("");
+      const anatomy = file.startsWith("tof") ? "tof" : file === "hlhs.json" ? "hlhs" : "normal";
+      expect(buildOf(models)).toEqual({ anatomy, pulmonaryAtresia: file === "tof_pa.json" });
       for (const p of [...FAST_PATHS, ...SLOW_PATHS]) {
         const [m, ...rest] = p.split(".");
+        if (anatomy === "hlhs" && m === "IVS") continue; // no septum between two working ventricles
         expect(models[m], p).toBeDefined();
         // a file does not store every read-out: what it lacks must exist on a fresh model of that type
         const Type = Object.values(ModelIndex as Record<string, any>).find((c) => c.model_type === models[m].model_type);
@@ -35,4 +37,12 @@ describe("heart view signals in the shipped scenarios", () => {
       }
     });
   }
+  it("shows the outflow tract narrower with every grade of Fallot", () => {
+    const rvot = ["tof_pink", "tof", "tof_severe", "tof_pa"].map((n) => {
+      const models = modelsOf(`${n}.json`);
+      const read = (p: string) => p.split(".").reduce((o: any, k) => o?.[k], models) as number;
+      return shapeOf(read, 12.2, shuntsOf(read, 12.2), buildOf(models)).rvot * 12.2;
+    });
+    [5.02, 3.51, 1.67, 0].forEach((d, i) => expect(rvot[i]).toBeCloseTo(d, 1));
+  });
 });

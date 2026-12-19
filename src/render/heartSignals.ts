@@ -1,12 +1,12 @@
 import { FLOW_PATHS } from "./heartStreams";
 import { MONITOR_PATHS, SO2_PATHS } from "./heartReadouts";
 import { TINT_KEYS, TINT_SOURCE, type Read } from "./heartTint";
-import { septumOf, sizeOf, REF, type HeartShape } from "./heartGeometry";
+import { septumOf, sizeOf, REF, type Anatomy, type HeartShape } from "./heartGeometry";
 
 // Which engine values the heart view reads, and how they become a shape and colours.
 
 const VOLUMES = ["LV", "RV", "LA", "RAIVCI", "RASVC", "AA", "PA"];
-const VALVES = ["LA_LV", "RAIVCI_RV", "RASVC_RV", "RV_PA", "LV_AA"];
+const VALVES = ["LA_LV", "RAIVCI_RV", "RASVC_RV", "RV_PA", "LV_AA", "RV_AA"];
 /** Sampled for the beat-by-beat measurements: beat counter, ventricular pressures, ECG. */
 export const SAMPLED = ["Heart.ncc_ventricular", "LV.pres", "RV.pres", "Heart.ecg_signal"];
 export const FAST_PATHS: string[] = [
@@ -21,26 +21,30 @@ const DUCT_AO = "Pda.diameter_ao";
 const DUCT_PA = "Pda.diameter_pa";
 const FO = "Shunts.diameter_fo";
 const VSD = "Shunts.diameter_vsd";
+const RVOT = "RV_PA.diameter";
+const RVOT_OPEN = "RV_PA.open_frac";
 const SCALING = "LA_LV.diameter_factor_scaling_ps";
 export const SLOW_PATHS: string[] = [
   ...new Set(TINT_KEYS.flatMap((k) => TINT_SOURCE[k].flatMap((m) => [`${m}.to2`, `${m}.solutes.hemoglobin`]))),
-  DUCT_AO, DUCT_PA, FO, VSD,
+  DUCT_AO, DUCT_PA, FO, VSD, RVOT, RVOT_OPEN,
   ...SO2_PATHS,
   ...MONITOR_PATHS,
   SCALING,
 ];
-export type Shunts = Pick<HeartShape, "ductAo" | "ductPa" | "fo" | "vsd">;
-/** Sizes of the shunts, relative to the annulus like everything else. */
+export type Shunts = Pick<HeartShape, "ductAo" | "ductPa" | "fo" | "vsd" | "rvot">;
+/** Sizes of the shunts and of the RV outflow (its open area as a diameter), relative to the annulus like everything else. */
 export function shuntsOf(read: Read, annulusMm: number): Shunts {
   const d = (p: string) => (annulusMm > 0 ? Math.max(0, read(p) || 0) / annulusMm : 0);
-  return { ductAo: d(DUCT_AO), ductPa: d(DUCT_PA), fo: d(FO), vsd: d(VSD) };
+  return { ductAo: d(DUCT_AO), ductPa: d(DUCT_PA), fo: d(FO), vsd: d(VSD), rvot: d(RVOT) * Math.sqrt(Math.max(0, read(RVOT_OPEN) || 0)) };
 }
 
-export function shapeOf(read: Read, annulusMm: number, shunts: Shunts): HeartShape {
+export function shapeOf(read: Read, annulusMm: number, shunts: Shunts, build: Build): HeartShape {
   const size = (...m: string[]) => sizeOf(m.reduce((s, k) => s + read(`${k}.vol`), 0), annulusMm);
   const z = (m: string) => read(`${m}.zeta`) || 0;
   return {
     ...shunts,
+    anatomy: build.anatomy,
+    rvot: build.pulmonaryAtresia ? 0 : shunts.rvot,
     lv: size("LV"),
     rv: size("RV"),
     la: size("LA"),
@@ -50,7 +54,7 @@ export function shapeOf(read: Read, annulusMm: number, shunts: Shunts): HeartSha
     septum: septumOf(read("IVS.vol_spt") || 0, annulusMm),
     mitral: z("LA_LV"),
     tricuspid: Math.max(z("RAIVCI_RV"), z("RASVC_RV")),
-    aortic: z("LV_AA"),
+    aortic: Math.max(z("LV_AA"), z("RV_AA")), // one valve, also when both ventricles eject into it
     pulmonary: z("RV_PA"),
   };
 }
@@ -69,10 +73,18 @@ export function annulusOf(models: any): number {
 /** How much the patient was scaled since: the annulus grows along. */
 export const scalingOf = (read: Read) => read(SCALING) || 1;
 
+/** How this patient's heart is built: from the connections that are open, not from the scenario's name. */
+export interface Build {
+  anatomy: Anatomy;
+  pulmonaryAtresia: boolean;
+}
+export function buildOf(models: any): Build {
+  const open = (m: string) => !!models?.[m]?.is_enabled && !models[m].no_flow;
+  const anatomy = !open("LV_AA") && !open("RV_AA") ? "hlhs" : open("RV_AA") ? "tof" : "normal";
+  return { anatomy, pulmonaryAtresia: anatomy === "tof" && !open("RV_PA") };
+}
+
 /** Why this patient has no heart view, or "" when it has one. */
 export function heartViewSupport(models: any): string {
-  if (!models?.LV || !models?.RV || !models?.LV_AA) return "This patient has no heart with four chambers.";
-  if (models.RV_AA?.is_enabled) return "The heart view does not show an overriding aorta yet.";
-  if (!models.LV_AA.is_enabled) return "The heart view does not show a hypoplastic left heart yet.";
-  return "";
+  return models?.LV && models?.RV && models?.LV_AA ? "" : "This patient has no heart with four chambers.";
 }

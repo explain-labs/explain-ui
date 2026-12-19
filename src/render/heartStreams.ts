@@ -9,7 +9,7 @@ import type { Read, TintKey } from "./heartTint";
 export type StreamId =
   | "svc" | "ivc" | "tricuspid" | "rvot" | "paTrunk" | "paLeft" | "paRight"
   | "pvRightUp" | "pvRightLow" | "pvLeftUp" | "pvLeftLow" | "mitral" | "lvot" | "ascending" | "arch"
-  | "descending" | "neck0" | "neck1" | "neck2" | "duct" | "fo" | "vsd";
+  | "rvao" | "coronary" | "descending" | "neck0" | "neck1" | "neck2" | "duct" | "fo" | "vsd";
 
 export interface StreamDef {
   id: StreamId;
@@ -34,7 +34,9 @@ export const STREAMS: StreamDef[] = [
   def("pvLeftLow", ["PV_LA"], "pv", "la", 0.25),
   def("mitral", ["LA_LV"], "la", "lv"),
   def("lvot", ["LV_AA"], "lv", "ao"),
-  def("ascending", ["LV_AA"], "ao", "ao"),
+  def("rvao", ["RV_AA"], "rv", "ao"), // overriding aorta
+  def("ascending", ["LV_AA", "RV_AA"], "ao", "ao"),
+  def("coronary", ["AA_COR"], "ao", "ao"), // hlhs: all that flows, backwards, in the thin ascending aorta
   def("arch", ["AA_AAR"], "ao", "ao"),
   def("descending", ["AAR_AD"], "ao", "ao"),
   def("neck0", HEAD, "ao", "ao", 0.45),
@@ -90,12 +92,37 @@ export function streamLines(o: HeartOutline): Partial<Record<StreamId, Line>> {
     neck1: l(o.arteriesNeck[1].line, o.arteriesNeck[1].width),
     neck2: l(o.arteriesNeck[2].line, o.arteriesNeck[2].width),
   };
+  if (o.paTrunk) {
+    out.paTrunk = l(o.paTrunk.line, o.paTrunk.width, o.paTrunk.width2);
+    out.paLeft = l(o.paMain.line, o.paMain.width);
+    const r = o.paTrunk.width;
+    out.rvot = l(p(540, 850, 505, 740, 500, 650, 496, 596), 78, r);
+  }
+  if (o.override) {
+    const { a: ra, b: rb } = o.valves.aortic;
+    const ring = { x: (ra.x + rb.x) / 2, y: (ra.y + rb.y) / 2 };
+    out.lvot = l(p(750, 790, 700, 700, ring.x + 18, ring.y - 6), 60);
+    out.rvao = l(p(520, 850, 570, 740, ring.x - 18, ring.y + 6), 60);
+  }
+  if (o.atresia.pulmonary) delete out.rvot, delete out.paTrunk;
+  if (o.aortaRoot) {
+    for (const k of ["mitral", "lvot", "ascending"] as const) delete out[k];
+    out.arch = l(cut(a, 0, 0.92), o.aorta.width);
+    out.coronary = l([...o.aortaRoot.line].reverse(), o.aortaRoot.width2, o.aortaRoot.width);
+  }
   if (o.duct) out.duct = l(o.duct.line, o.duct.width, o.duct.width2);
   for (const k of ["fo", "vsd"] as const) {
     const h = o[k];
     if (!h) continue;
     const reach = 45;
-    const at = (d: number): Pt => ({ x: h.center.x + h.flow.x * d, y: h.center.y + h.flow.y * d });
+    let c = h.center;
+    if (k === "vsd" && o.override) {
+      // over the crest of the septum, below the aortic valve
+      const { crestL, crestR } = o.override;
+      const { a: ra, b: rb } = o.valves.aortic;
+      c = { x: 0.3 * (ra.x + rb.x) + 0.2 * (crestL.x + crestR.x), y: 0.3 * (ra.y + rb.y) + 0.2 * (crestL.y + crestR.y) };
+    }
+    const at = (d: number): Pt => ({ x: c.x + h.flow.x * d, y: c.y + h.flow.y * d });
     out[k] = l([at(-h.depth / 2 - reach), at(0), at(h.depth / 2 + reach)], h.width);
   }
   return out;

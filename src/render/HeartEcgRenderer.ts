@@ -4,7 +4,7 @@ import { phaseOf, type Phase } from "./heartReadouts";
 // The ECG strip under the heart: a sweep with the phase of the left ventricle as a coloured band, and
 // a marker at the moment the picture above shows.
 
-export const ECG_PATHS = ["Heart.ecg_signal", "LA_LV.zeta", "LV_AA.zeta"];
+export const ECG_PATHS = ["Heart.ecg_signal", "LA_LV.zeta", "LV_AA.zeta", "RAIVCI_RV.zeta", "RV_PA.zeta"];
 export const PHASE_COLOUR: Record<Phase, string> = {
   filling: "#3b6fb5",
   contraction: "#c9a227",
@@ -24,6 +24,8 @@ export class HeartEcgRenderer implements RendererAdapter {
   private slot = ECG_PATHS.map(() => -1);
   private samples: { t: number; v: number; phase: Phase }[] = [];
   private phase: Phase = "filling";
+  /** The phases follow the LV, or the RV where that is the only pump (hlhs). */
+  rvOnly = false;
   private w = 0;
   private h = 0;
 
@@ -46,7 +48,7 @@ export class HeartEcgRenderer implements RendererAdapter {
       const t = chart.rows[b];
       const last = this.samples[this.samples.length - 1];
       if (last && (t <= last.t || t - last.t > 0.25)) this.samples = []; // a jump in time
-      this.phase = phaseOf(chart.rows[b + this.slot[1]], chart.rows[b + this.slot[2]], this.phase);
+      this.phase = phaseOf(chart.rows[b + this.slot[this.rvOnly ? 3 : 1]], chart.rows[b + this.slot[this.rvOnly ? 4 : 2]], this.phase);
       this.samples.push({ t, v: chart.rows[b + this.slot[0]], phase: this.phase });
     }
     if (this.samples.length > CAPACITY) this.samples.splice(0, this.samples.length - CAPACITY);

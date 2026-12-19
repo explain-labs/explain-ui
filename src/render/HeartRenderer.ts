@@ -1,7 +1,7 @@
 import type { AnimFrame, ChannelsPayload, ChartFrame, RendererAdapter } from "./types";
 import { drawHeart, type HeartText, type HeartTint, type Motions, type Rgb } from "./heartDraw";
 import { BeatMeter } from "./heartReadouts";
-import { FAST_PATHS, SAMPLED, shapeOf, shuntsOf, type Shunts } from "./heartSignals";
+import { FAST_PATHS, SAMPLED, shapeOf, shuntsOf, type Build, type Shunts } from "./heartSignals";
 import { TINT_KEYS, saturation, type Read } from "./heartTint";
 import { outline } from "./heartGeometry";
 import { STREAMS, flowOf, streamLines, travel } from "./heartStreams";
@@ -22,7 +22,8 @@ export class HeartRenderer implements RendererAdapter {
   private ro: ResizeObserver;
   private slot: number[] = FAST_PATHS.map(() => -1);
   private values = new Map<string, number>();
-  private shunts: Shunts = { ductAo: 0, ductPa: 0, fo: 0, vsd: 0 };
+  private shunts: Shunts = { ductAo: 0, ductPa: 0, fo: 0, vsd: 0, rvot: 0 };
+  private build: Build = { anatomy: "normal", pulmonaryAtresia: false };
   private motions: Motions = {};
   private lastT = NaN;
   private text: HeartText | null = null;
@@ -93,12 +94,16 @@ export class HeartRenderer implements RendererAdapter {
     });
   }
   private shape() {
-    return shapeOf((p) => this.values.get(p) ?? NaN, this.annulus, this.shunts);
+    return shapeOf((p) => this.values.get(p) ?? NaN, this.annulus, this.shunts, this.build);
   }
 
   /** The yardstick of the drawing (mm), see annulusOf. */
   setAnnulus(mm: number) {
     this.annulus = mm;
+    this.schedule();
+  }
+  setBuild(build: Build) {
+    this.build = build;
     this.schedule();
   }
   /** Movement from a state snapshot, for a model that is not running. */

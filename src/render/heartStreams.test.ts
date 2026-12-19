@@ -6,9 +6,22 @@ const open = { ...REF, ductAo: 0.4, ductPa: 0.3, fo: 0.2, vsd: 0.3 };
 describe("heart streams", () => {
   it("gives every stream a line, and a closed shunt none", () => {
     const all = streamLines(outline(open));
-    for (const s of STREAMS) expect(all[s.id]!.line.length, s.id).toBeGreaterThan(2);
+    for (const s of STREAMS) {
+      if (s.id === "rvao" || s.id === "coronary") expect(all[s.id], s.id).toBeUndefined(); // only in tof and hlhs
+      else expect(all[s.id]!.line.length, s.id).toBeGreaterThan(2);
+    }
     const shut = streamLines(outline(REF));
     expect([shut.duct, shut.fo, shut.vsd]).toEqual([undefined, undefined, undefined]);
+  });
+  it("follows the ways out of the heart that each malformation leaves open", () => {
+    const tof = streamLines(outline({ ...open, anatomy: "tof" }));
+    expect(tof.rvao && tof.lvot && tof.rvot && tof.paTrunk).toBeTruthy();
+    const pa = streamLines(outline({ ...open, anatomy: "tof", rvot: 0 }));
+    expect([pa.rvot, pa.paTrunk]).toEqual([undefined, undefined]);
+    expect(pa.rvao && pa.paLeft).toBeTruthy();
+    const hlhs = streamLines(outline({ ...open, anatomy: "hlhs", vsd: 0 }));
+    expect([hlhs.mitral, hlhs.lvot, hlhs.ascending]).toEqual([undefined, undefined, undefined]);
+    expect(hlhs.coronary!.line[0].y).toBeLessThan(hlhs.coronary!.line.at(-1)!.y); // down towards the valve
   });
   it("runs the shunt lines from left to right", () => {
     const l = streamLines(outline(open));

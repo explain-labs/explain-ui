@@ -1,4 +1,4 @@
-import { BOX, outline, spline, type HeartShape, type Hole, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
+import { BOX, outline, spline, type Cone, type HeartShape, type Hole, type Override, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
 import type { Labels } from "./heartReadouts";
 import { STREAMS, streamLines, streaks, type StreamId } from "./heartStreams";
 
@@ -47,6 +47,7 @@ interface Part {
   wallColor: string;
   fill: string | CanvasGradient;
   width: number; // 0 = a closed chamber, else the lumen of a vessel
+  sides?: Path2D; // where the wall is, when not all around
 }
 const vessel = (t: Tube, c: Rgb): Part => ({
   path: path(t.line, false),
@@ -60,7 +61,7 @@ function layer(ctx: CanvasRenderingContext2D, parts: Part[]) {
   const stroke = (p: Part, extra: number, color: string | CanvasGradient) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = p.width + 2 * extra;
-    ctx.stroke(p.path);
+    ctx.stroke(p.sides ?? p.path);
   };
   for (const p of parts) stroke(p, p.wall + LINE, EDGE);
   for (const p of parts) stroke(p, p.wall, p.wallColor);
@@ -190,14 +191,51 @@ function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number) {
   }
 }
 
+/** tof: opens the septum under the overriding aorta: the blood of the RV runs into that of the LV. */
+function overridden(ctx: CanvasRenderingContext2D, o: Override, ring: Valve, rv: CanvasGradient, lv: CanvasGradient) {
+  const mid = (p: Pt, q: Pt, f: number): Pt => ({ x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f });
+  // a little into both cavities, so no wall is left standing
+  const top = mid(o.crestL, o.crestR, 0.5);
+  const d = Math.hypot(o.low.x - top.x, o.low.y - top.y) || 1;
+  const down = (p: Pt): Pt => ({ x: p.x + ((o.low.x - top.x) / d) * (o.wall / 2), y: p.y + ((o.low.y - top.y) / d) * (o.wall / 2) });
+  const [r1, l1] = [down(mid(o.crestL, o.crestR, 1.35)), down(mid(o.crestR, o.crestL, 1.35))];
+  const up = (p: Pt): Pt => ({ x: p.x + ring.flow.x * 6, y: p.y + ring.flow.y * 6 });
+  const [r0, l0] = [up(ring.a), up(ring.b)];
+  const n = 14;
+  for (let i = 0; i <= n; i++) {
+    // each slice runs on to the far side, so the colours build up without seams
+    ctx.globalAlpha = i ? 1 / (n + 1 - i) : 1;
+    ctx.fillStyle = i ? lv : rv;
+    ctx.fill(path([mid(r0, l0, i / (n + 1)), l0, l1, mid(r1, l1, i / (n + 1))], true));
+  }
+  ctx.globalAlpha = 1;
+  // the crest of the septum, rounded
+  ctx.strokeStyle = MUSCLE;
+  ctx.lineWidth = o.wall;
+  ctx.lineCap = "round";
+  ctx.stroke(path([mid(top, o.low, o.wall / 2 / d), o.low], false));
+  ctx.lineCap = "butt";
+}
+
+/** A valve that never formed: a closed membrane across its ring. */
+function membrane(ctx: CanvasRenderingContext2D, a: Pt, b: Pt, wide: number) {
+  for (const [color, w] of [[LEAFLET_EDGE, wide + 2.4], [LEAFLET_ROOT, wide]] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.lineCap = "round";
+    ctx.stroke(path([a, b], false));
+  }
+  ctx.lineCap = "butt";
+}
+
 /** A hole in a septum, seen as a valve ring without leaflets. */
 function hole(h: Hole) {
   const half = h.width / 2;
   const side = (s: number): Pt => ({ x: h.center.x - h.flow.y * s, y: h.center.y + h.flow.x * s });
   return { a: side(-half), b: side(half), flow: h.flow };
 }
-/** The outline of a vessel that narrows evenly from `width` to `width2`. */
-function cone(t: Tube & { width2: number }): Pt[] {
+/** The two walls of a vessel that narrows evenly from `width` to `width2`, both from its start. */
+function coneSides(t: Cone): [Pt[], Pt[]] {
   const last = t.line.length - 1;
   const side = (s: 1 | -1) =>
     t.line.map((p, i) => {
@@ -206,7 +244,11 @@ function cone(t: Tube & { width2: number }): Pt[] {
       const half = (s * (t.width + ((t.width2 - t.width) * i) / last)) / 2;
       return { x: p.x - ((b.y - a.y) / d) * half, y: p.y + ((b.x - a.x) / d) * half };
     });
-  return [...side(1), ...side(-1).reverse()];
+  return [side(1), side(-1)];
+}
+function cone(t: Cone): Pt[] {
+  const [a, b] = coneSides(t);
+  return [...a, ...b.reverse()];
 }
 
 export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, shape: HeartShape, tint: HeartTint, motions: Motions = {}, text: HeartText | null = null) {
@@ -221,6 +263,18 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   const chamber = (p: Pt[], c: Rgb, wall: number, wallColor: string): Part => ({
     path: path(p, true), wall, wallColor, fill: blood(ctx, p, c), width: 0,
   });
+
+  const tapered = (t: Cone, c: Rgb): Part => ({ ...chamber(cone(t), c, VESSEL_WALL, css(mix(c, WHITE, 0.45))), fill: css(c) });
+  // open at the valve, unless that never formed
+  const trunk = (t: Cone): Part => {
+    const part = tapered(t, tint.pa);
+    if (o.atresia.pulmonary) return part;
+    const sides = new Path2D();
+    for (const s of coneSides(t)) sides.addPath(path(s, false));
+    return { ...part, sides };
+  };
+  // hlhs: the blood in the rudimentary LV stands still and is not oxygenated
+  const lvTint: Rgb = o.atresia.left ? [112, 108, 116] : tint.lv;
 
   const lines = streamLines(o);
   const flow = (...ids: StreamId[]) => {
@@ -257,8 +311,9 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   layer(ctx, [vessel(o.paRight, tint.pa)]);
   flow("paRight");
   layer(ctx, [
-    ...(o.duct ? [{ ...chamber(cone(o.duct), ductTint, VESSEL_WALL, css(mix(ductTint, WHITE, 0.45))), fill: css(ductTint) }] : []),
+    ...(o.duct ? [tapered(o.duct, ductTint)] : []),
     ...o.arteriesNeck.map((t) => vessel(t, tint.ao)),
+    ...(o.aortaRoot ? [tapered(o.aortaRoot, tint.ao)] : []),
     vessel(o.aorta, tint.ao),
   ]);
   flow("ascending", "arch", "neck0", "neck1", "neck2");
@@ -274,25 +329,28 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   }
   layer(ctx, [
     chamber(o.rv, tint.rv, o.rvWall, MUSCLE),
-    chamber(o.lv, tint.lv, o.lvWall, MUSCLE),
+    chamber(o.lv, lvTint, o.lvWall, MUSCLE),
   ]);
   // the thick LV wall reaches over the thin RV cavity: paint that cavity again
   ctx.fillStyle = blood(ctx, o.rv, tint.rv);
   ctx.fill(path(o.rv, true));
 
   const v = o.valves;
-  port(ctx, v.aortic, 6, o.lvWall + 16, blood(ctx, o.lv, tint.lv), tint.ao, 0);
-  port(ctx, v.mitral, o.lvWall + 16, 6, blood(ctx, o.la, tint.la), tint.lv);
-  port(ctx, v.tricuspid, o.rvWall + ATRIUM_WALL, 6, blood(ctx, o.ra, tint.ra), tint.rv);
-  if (o.vsd) {
-    port(ctx, hole(o.vsd), o.vsd.depth / 2 + 8, o.vsd.depth / 2 + 8, blood(ctx, o.lv, tint.lv), tint.rv);
-    flow("vsd");
+  if (o.override) overridden(ctx, o.override, v.aortic, blood(ctx, o.rv, tint.rv), blood(ctx, o.lv, tint.lv));
+  if (!o.atresia.left) {
+    port(ctx, v.aortic, 6, o.lvWall + 16, o.override ? css(mix(tint.rv, tint.lv, 0.5)) : blood(ctx, o.lv, tint.lv), tint.ao, 0);
+    port(ctx, v.mitral, o.lvWall + 16, 6, blood(ctx, o.la, tint.la), tint.lv);
   }
+  port(ctx, v.tricuspid, o.rvWall + ATRIUM_WALL, 6, blood(ctx, o.ra, tint.ra), tint.rv);
+  if (o.vsd && !o.override) {
+    port(ctx, hole(o.vsd), o.vsd.depth / 2 + 8, o.vsd.depth / 2 + 8, blood(ctx, o.lv, tint.lv), tint.rv);
+  }
+  flow("vsd");
   papillaries(ctx, o.papillaries.lv, o.lv);
   papillaries(ctx, o.papillaries.rv, o.rv);
   flow("tricuspid", "mitral", "lvot", "rvot");
-  layer(ctx, [vessel(o.paFork, tint.pa), vessel(o.paMain, tint.pa)]);
-  port(ctx, v.pulmonary, 6, 14, blood(ctx, o.rv, tint.rv), tint.pa, 0);
+  layer(ctx, [vessel(o.paFork, tint.pa), ...(o.paTrunk ? [trunk(o.paTrunk)] : []), vessel(o.paMain, tint.pa)]);
+  if (!o.atresia.pulmonary) port(ctx, v.pulmonary, 6, 14, blood(ctx, o.rv, tint.rv), tint.pa, 0);
   if (o.duct) {
     // open the wall of the pulmonary artery where the duct comes in
     const all = cone(o.duct);
@@ -308,10 +366,14 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   flow("paTrunk", "paLeft", "duct");
 
   chordae(ctx, [...o.papillaries.lv, ...o.papillaries.rv]);
-  leaflets(ctx, v.mitral, 9);
+  if (o.atresia.left) membrane(ctx, v.mitral.a, v.mitral.b, 8);
+  else leaflets(ctx, v.mitral, 9);
   leaflets(ctx, v.tricuspid, 8);
-  leaflets(ctx, v.aortic, 6.5);
-  leaflets(ctx, v.pulmonary, 6.5);
+  if (o.atresia.left) {
+    const { x, y } = o.aortaRoot!.line[0];
+    membrane(ctx, { x: x - 11, y: y + 3 }, { x: x + 11, y: y - 3 }, 7);
+  } else leaflets(ctx, v.aortic, 6.5);
+  if (!o.atresia.pulmonary) leaflets(ctx, v.pulmonary, o.override ? 5 : 6.5);
   if (text) labels(ctx, text, k);
   ctx.restore();
 }

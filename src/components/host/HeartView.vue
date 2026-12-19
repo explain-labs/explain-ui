@@ -4,18 +4,14 @@ import ToggleButton from "primevue/togglebutton";
 import { useExplain } from "@/composables/useExplain";
 import { useRealtimeBus } from "@/composables/useRealtimeBus";
 import { useLayoutStore } from "@/stores/layout";
-import { HeartEcgRenderer, PHASE_COLOUR } from "@/render/HeartEcgRenderer";
+import { ECG_PATHS, HeartEcgRenderer, PHASE_COLOUR } from "@/render/HeartEcgRenderer";
 import { HeartRenderer } from "@/render/HeartRenderer";
 import { flowList, labelsOf, measured, PHASE_NAME, type FlowItem } from "@/render/heartReadouts";
-import { FAST_PATHS, SLOW_PATHS, annulusOf, heartViewSupport, scalingOf } from "@/render/heartSignals";
+import { FAST_PATHS, SLOW_PATHS, annulusOf, buildOf, heartViewSupport, scalingOf } from "@/render/heartSignals";
 import type { Read } from "@/render/heartTint";
 
 // The animated heart (Heart tab). Read-only: nothing here changes the patient.
-const props = withDefaults(defineProps<{ height?: string; minHeight?: string }>(), {
-  // 375px: the bars and buttons above, and the ECG, legend and flows below, so all stay in sight
-  height: "min(58vh, calc(100vh - 375px))",
-  minHeight: "360px",
-});
+const props = withDefaults(defineProps<{ height?: string; minHeight?: string }>(), { minHeight: "360px" });
 
 const { watch: watchProps, watchSlow, slowValues, modelState, modelReady, isRunning, refreshState } = useExplain();
 const { addRenderer, removeRenderer } = useRealtimeBus();
@@ -35,13 +31,18 @@ const message = computed(() => {
   return heartViewSupport(models.value);
 });
 
+const build = computed(() => buildOf(models.value));
+// 375px: the bars and buttons above, and the ECG, legend and flows below, so all stay in sight; in
+// Fallot the flows take a second row
+const height = computed(() => props.height ?? `min(58vh, calc(100vh - ${build.value.anatomy === "tof" ? 430 : 375}px))`);
+
 // ---- read-outs ------------------------------------------------------------------------------
 const show = useLayoutStore().heartReadouts;
 const GROUPS = [
   { key: "pressures", label: "Pressures", hint: "mmHg. Ventricles: systolic/end-diastolic. Arteries: systolic/diastolic (mean). Atria: (mean)" },
   { key: "saturations", label: "Saturations", hint: "O2 saturation, %" },
   { key: "flows", label: "Flows", hint: "Outputs of the last beat; shunts averaged over the last 5 seconds" },
-  { key: "ecg", label: "ECG", hint: "ECG with the phase of the left ventricle" },
+  { key: "ecg", label: "ECG", hint: "ECG with the phase of the left ventricle, in HLHS of the right" },
 ] as const;
 const flows = shallowRef<FlowItem[]>([]);
 let lastRead: Read | null = null;
@@ -49,8 +50,8 @@ function updateReadouts(read: Read | null = lastRead) {
   lastRead = read;
   if (!renderer || !read) return;
   const values = measured(read, renderer.meter);
-  renderer.setText({ labels: labelsOf(values, renderer.meter.edp), pressures: show.pressures, saturations: show.saturations });
-  flows.value = flowList(values, renderer.meter, Number((modelState.value as any)?.weight));
+  renderer.setText({ labels: labelsOf(values, renderer.meter.edp, build.value.anatomy), pressures: show.pressures, saturations: show.saturations });
+  flows.value = flowList(values, renderer.meter, Number((modelState.value as any)?.weight), build.value.anatomy);
 }
 watch(show, () => updateReadouts());
 
@@ -69,7 +70,7 @@ const fromState: Read = (path) => {
 function watchHeart() {
   if (!visible || watching || !settled.value || message.value) return;
   watching = true;
-  watchProps(FAST_PATHS);
+  watchProps([...new Set([...FAST_PATHS, ...ECG_PATHS])].filter((p) => models.value[p.split(".")[0]])); // hlhs has no septum model
   watchSlow(SLOW_PATHS);
 }
 function newPatient() {
@@ -89,6 +90,8 @@ watch(modelState, () => {
   if (message.value) return;
   if (first) annulus = annulusOf(models.value) / scalingOf(fromState);
   renderer.setAnnulus(annulus * scalingOf(fromState));
+  renderer.setBuild(build.value);
+  if (ecg) ecg.rvOnly = build.value.anatomy === "hlhs";
   renderer.setSlow(fromState, first);
   if (first || !isRunning.value) {
     renderer.setState(fromState);
@@ -148,13 +151,13 @@ onBeforeUnmount(() => {
         size="small"
       />
     </div>
-    <div class="relative w-full" :style="{ height: props.height, minHeight: props.minHeight }">
+    <div class="relative w-full" :style="{ height, minHeight: props.minHeight }">
       <div ref="el" class="absolute inset-0" role="img" aria-label="Animated heart"></div>
       <p v-if="message" class="absolute inset-0 flex items-center justify-center text-sm opacity-70">{{ message }}</p>
     </div>
     <div v-show="show.ecg && !message">
       <div ref="ecgEl" class="w-full h-12" role="img" aria-label="ECG with the phase of the heart"></div>
-      <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs list-none p-0 mt-1 mb-0" aria-label="Phases of the left ventricle">
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs list-none p-0 mt-1 mb-0" aria-label="Phases of the heart cycle">
         <li v-for="(name, phase) in PHASE_NAME" :key="phase" class="flex items-center gap-1.5">
           <span class="inline-block w-2.5 h-2.5" :style="{ background: PHASE_COLOUR[phase] }" aria-hidden="true"></span>
           <span class="opacity-70">{{ name }}</span>
