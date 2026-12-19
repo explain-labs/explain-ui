@@ -66,6 +66,7 @@ export default defineLesson({
       credit: CHD_DIAGRAMS,
     },
   ],
+  layout: { centre: ["heart"] },
   controls: ["ductus", "foramen_ovale", "rvot"],
   monitorLanes: ["ecg", "spo2_pre", "spo2_post", "abp"],
   numerics: [
@@ -87,7 +88,7 @@ export default defineLesson({
       id: "baseline",
       title: { nl: "Anatomie en uitgangssituatie", en: "Anatomy and baseline" },
       highlight: ["Monitor.flows.rvo", "Monitor.flows.da_flow"],
-      // the four ToF features as they appear in the diagram
+      // the four ToF features as they appear in the heart
       diagramHighlight: ["VSD", "RV_AA", "RV_PA", "DA"],
       diagramLabels: {
         RV_AA: { nl: "Overrijdende aorta", en: "Overriding aorta" },

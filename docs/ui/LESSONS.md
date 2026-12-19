@@ -88,7 +88,7 @@ export default defineLesson({
 | `controls?` | Intervention ids to spotlight. All controls stay usable on every step |
 | `restartWith?` | Id of the step action the Interventions toolbar's restart runs after the fresh patient (the case's shock button) |
 | `onEnter?` | Ops applied when the learner arrives on the step (and on the first load if the page opens on it) |
-| `centreTab?` | Switch the centre column to this tab (`"diagram"` / `"sle6000"`) on arrival. It is ignored if the lesson's `layout.centre` doesn't list it |
+| `centreTab?` | Switch the centre column to this tab (`"diagram"` / `"heart"` / `"sle6000"`) on arrival. It is ignored if the lesson's `layout.centre` doesn't list it |
 | `draft?` | Shown only in dev builds, with a "draft" tag |
 
 ### Layout
@@ -97,10 +97,10 @@ By default the centre column is the diagram and the left column has the Lesson a
 
 | Field | Effect |
 |---|---|
-| `centre?: ("diagram" \| "sle6000")[]` | With more than one entry, the centre column becomes tabs, in this order, and the first is shown on load. `"sle6000"` is the SLE6000 replica (`Sle6000Screen.vue`). It needs a scenario whose `Ventilator` is `model_type: "Sle6000"`, and its waveform layout is the one remembered per browser, shared with the simulator |
+| `centre?: ("diagram" \| "heart" \| "sle6000")[]` | What the centre column shows; default `["diagram"]`. With more than one entry it becomes tabs, in this order, and the first is shown on load. `"heart"` is the animated heart (`HeartView.vue`) in the lesson's language; `diagramHighlight` then points at the parts that `src/render/heartMarks.ts` knows. `"sle6000"` is the SLE6000 replica (`Sle6000Screen.vue`). It needs a scenario whose `Ventilator` is `model_type: "Sle6000"`, and its waveform layout is the one remembered per browser, shared with the simulator |
 | `tasks?: { categories?, ids? }` | Adds a **Patient** tab on the left with the Common tasks panel (`CommonTasksPanel.vue`). The panel is narrowed to these `TaskCategory`s and/or task ids from `src/services/commonTasks.ts`, with its sections open. Task labels are English only |
 
-The SLE6000 lesson (`src/lessons/sle6000/`) uses both.
+The SLE6000 lesson (`src/lessons/sle6000/`) uses both. The Fallot and shock lessons show the heart (it does not draw the ECMO circuit).
 
 ### Ops
 
@@ -152,11 +152,13 @@ experiment id and survive step navigation; `restart` abandons a running experime
 
 | Step | Covers | Points at |
 |---|---|---|
-| `read-diagram` | Colour = O₂ content (mixed blood still looks blue), size = blood volume, moving dots = flow | LA, RA, LV, RV |
-| `read-shunts` | Connectors and shunt direction | DA, FO, VSD |
+| `read-heart` | Colour = O₂ content (mixed blood still looks blue), chambers and valves move with the beat, streaks = flow | LA, RA, LV, RV |
+| `read-shunts` | What a shunt is and its direction | DA, FO, VSD |
 | `read-monitor` | ECG, pre- vs post-ductal SpO₂ (AA vs AD), post-ductal ABP, and the flow-card sign convention | SpO₂ pre/post lanes and the DA/FO flow cards |
 
-The lesson page also overlays `DiagramLegend.vue` on the diagram. It is collapsible, remembers its state per browser, and its colour bar samples the renderer's own ramp. Under an **Abbreviations** toggle (closed by default, also remembered) it lists the abbreviations on screen (AA, AAR, PV, RUB …) with their full names; hovering a disc, or tapping it on a touch screen, shows the same name in a tooltip ("AAR · Aortic arch"). Both read `src/lessons/diagramLabels.ts`, so a new abbreviated compartment in a lesson scenario needs an entry there (`diagramLabels.test.ts` checks the lesson scenarios). Labels that are already words (UPPER BODY) are left out.
+These steps describe the heart, so use them in a lesson whose centre shows it.
+
+`LessonPicture.vue` shows the heart or the diagram and overlays `DiagramLegend.vue` on it (on the heart it starts closed, because the heart fills that corner). It is collapsible, remembers its state per browser, and its colour bar samples the renderer's own ramp. Under an **Abbreviations** toggle (closed by default, also remembered) it lists the abbreviations on screen (AA, AAR, PV, RUB …) with their full names; hovering a disc, or tapping it on a touch screen, shows the same name in a tooltip ("AAR · Aortic arch"). Both read `src/lessons/diagramLabels.ts`, so a new abbreviated compartment in a lesson scenario needs an entry there (`diagramLabels.test.ts` checks the lesson scenarios). Labels that are already words (UPPER BODY) are left out.
 
 ## Adding an intervention
 
@@ -207,7 +209,7 @@ LessonPage ── useLesson(lesson) ── provide(LessonKey)
    │            │ load(scenario) | loadFromObject(cloud state)
    │            │ modelReady → watchSlow(control paths) → onEnter → start()
    ├─ LessonStepPanel (inject)  markdown via loadStepMarkdown + renderMarkdown
-   ├─ Diagram :toolbar=false · Monitor :lanes   (inside v-if="modelReady")
+   ├─ LessonPicture (HeartView | Diagram) · Monitor :lanes   (inside v-if="modelReady")
    ├─ NumericReadoutPanel :highlight=step.highlight
    └─ LessonControls (inject)   applyControl → setProp/call (+ start if paused)
 ```

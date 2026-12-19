@@ -48,6 +48,9 @@ describe("heart read-outs", () => {
     expect(tof.map((i) => i.label)).toEqual(["LV to aorta", "RV to aorta", "RV to PA", "Duct", "Qp:Qs"]);
     expect(tof.slice(0, 3).map((i) => i.value)).toEqual(["150 mL/kg/min", "100 mL/kg/min", "50 mL/kg/min"]);
     expect(tof.at(-1)!.value).toBe("1.0"); // 0.6 / (1 - 0.4)
+    const onEcmo = flowList((p) => (p === "Ecls.flow_avg" ? 0.4 : read(p)), m, 4, "tof");
+    expect(onEcmo.at(-1)).toEqual({ label: "ECMO", value: "100 mL/kg/min" }); // in the place of Qp:Qs
+    expect(onEcmo.some((i) => i.label === "Qp:Qs")).toBe(false);
     expect(flowList(read, m, 4, "hlhs")[0].label).toBe("RV output");
     expect(labelsOf(() => NaN, { lv: 5, rv: 5 }, "hlhs").lv).toBeUndefined();
   });

@@ -3,21 +3,23 @@ import { ref, watch } from "vue";
 import { t, useLessonLang } from "@/lessons/i18n";
 import { satRampCss } from "@/render/diagramConstants";
 
-// Small collapsible key to the diagram's visual encoding, overlaid on the
-// diagram's bottom-left corner. The colour bar samples the renderer's own
+// Small collapsible key to the visual encoding of the diagram or the heart, overlaid on the
+// picture's bottom-left corner. The colour bar samples the renderer's own
 // saturation ramp, so it shows the same gamma curve (mixed blood stays blue).
 const lang = useLessonLang();
 // the diagram's abbreviations with their full names (only those on screen);
 // hovering or tapping a disc shows the same name in a tooltip
-defineProps<{ abbreviations?: { abbr: string; name: string }[] }>();
+const props = defineProps<{ abbreviations?: { abbr: string; name: string }[]; heart?: boolean }>();
 const ramp = satRampCss();
 
-const STORAGE_KEY = "explain.lesson.legend";
+// the heart fills its corner, so there the legend starts closed
+const STORAGE_KEY = props.heart ? "explain.lesson.legend.heart" : "explain.lesson.legend";
 function initialOpen(): boolean {
   try {
-    return localStorage.getItem(STORAGE_KEY) !== "closed";
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored ? stored !== "closed" : !props.heart;
   } catch {
-    return true;
+    return !props.heart;
   }
 }
 const open = ref(initialOpen());
@@ -55,6 +57,8 @@ const L = {
   size: { nl: "Grootte = bloedvolume", en: "Size = blood volume" },
   dots: { nl: "Stipjes = stroomrichting en -hoeveelheid", en: "Dots = direction and amount of flow" },
   noDots: { nl: "Geen stipjes = geen stroming", en: "No dots = no flow" },
+  sizeHeart: { nl: "Grootte van een holte = bloedvolume", en: "Size of a chamber = blood volume" },
+  streaks: { nl: "Streepjes = stroomrichting; sneller = meer stroming", en: "Streaks = direction of flow; faster = more flow" },
   lines: { nl: "Lijnen = vaten, kleppen, shunts", en: "Lines = vessels, valves, shunts" },
   abbr: { nl: "Afkortingen", en: "Abbreviations" },
   abbrHint: { nl: "Of wijs een bolletje aan (tik op een tablet).", en: "Or point at a disc (tap on a tablet)." },
@@ -88,7 +92,7 @@ const L = {
           <span class="inline-block size-1.5 rounded-full bg-surface-300"></span>
           <span class="inline-block size-3 rounded-full bg-surface-300"></span>
         </span>
-        <span class="opacity-80">{{ t(L.size, lang) }}</span>
+        <span class="opacity-80">{{ t(heart ? L.sizeHeart : L.size, lang) }}</span>
       </div>
       <div class="flex items-center gap-2">
         <span class="flex items-center gap-0.5 w-6 justify-center">
@@ -96,13 +100,13 @@ const L = {
           <span class="inline-block size-1 rounded-full bg-surface-200"></span>
           <i class="pi pi-angle-right text-[0.6rem] opacity-70"></i>
         </span>
-        <span class="opacity-80">{{ t(L.dots, lang) }}</span>
+        <span class="opacity-80">{{ t(heart ? L.streaks : L.dots, lang) }}</span>
       </div>
-      <div class="flex items-center gap-2">
+      <div v-if="!heart" class="flex items-center gap-2">
         <span class="w-6 flex justify-center"><span class="block h-0.5 w-5 bg-surface-500"></span></span>
         <span class="opacity-80">{{ t(L.lines, lang) }}</span>
       </div>
-      <span class="opacity-50 text-[10px] pl-8">{{ t(L.noDots, lang) }}</span>
+      <span v-if="!heart" class="opacity-50 text-[10px] pl-8">{{ t(L.noDots, lang) }}</span>
       <template v-if="abbreviations?.length">
         <button
           type="button"
@@ -120,7 +124,7 @@ const L = {
               <dd class="opacity-80">{{ a.name }}</dd>
             </template>
           </dl>
-          <span class="opacity-50 text-[10px]">{{ t(L.abbrHint, lang) }}</span>
+          <span v-if="!heart" class="opacity-50 text-[10px]">{{ t(L.abbrHint, lang) }}</span>
         </template>
       </template>
     </div>

@@ -125,6 +125,8 @@ Canvas 2D, painted on `requestAnimationFrame` only when something changed; nothi
 | `heartStreams.ts` | The blood streams: which flow moves which streak, along which line |
 | `heartTint.ts` | Reading by path; O2 content to colour |
 | `heartSignals.ts` | Watch lists, shape from the live values, `buildOf` (normal, Fallot or HLHS), `heartViewSupport` |
+| `heartMarks.ts` | Lesson pointers: diagram component name to a ring around the part and a place for its caption in the margin |
+| `heartNames.ts` | Dutch for the texts of the heart view |
 | `heartReadouts.ts` | Labels, flow list, `BeatMeter` (whole-beat averages), phase of the pumping ventricle from its valves |
 
 - **Size.** A chamber is drawn at `cbrt(volume) / mitral annulus diameter`. End-diastolic LV is then 1.55-1.78

@@ -279,7 +279,7 @@ export default defineLesson({
   controlsToolbar: { fastForward: 2, restart: true },
   interventions: INTERVENTIONS,
   layout: {
-    centre: ["diagram", "sle6000"],
+    centre: ["heart", "sle6000"],
   },
   // the CO2 lane shows only while the ventilator runs (Monitor.vue hides it otherwise)
   monitorLanes: ["ecg", "spo2_pre", "spo2_post", "abp", "resp", "co2"],

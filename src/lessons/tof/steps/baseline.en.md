@@ -9,6 +9,6 @@ The **Anatomy** tab, next to Lesson, has two drawings of these features. The fir
 
 Little blood reaches the lungs through the narrow RVOT. Blue blood from the right ventricle goes into the aorta instead (a right-to-left shunt), and the lungs are supplied mainly through the **ductus arteriosus**, from the aorta to the pulmonary artery. The baby is on **prostaglandin E1**, which keeps the duct open.
 
-The VSD, the overriding aorta, the RVOT obstruction and the duct are now highlighted in the diagram.
+The VSD, the overriding aorta, the RVOT obstruction and the duct are now highlighted in the heart.
 
 > Look at the monitor: the saturation is around 78 %. Compare flow through the RVOT with flow through the duct. Which one supplies most of the pulmonary blood flow?

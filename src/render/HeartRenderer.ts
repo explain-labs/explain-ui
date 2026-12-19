@@ -1,5 +1,6 @@
 import type { AnimFrame, ChannelsPayload, ChartFrame, RendererAdapter } from "./types";
 import { drawHeart, type HeartText, type HeartTint, type Motions, type Rgb } from "./heartDraw";
+import type { Highlight } from "./heartMarks";
 import { BeatMeter } from "./heartReadouts";
 import { FAST_PATHS, SAMPLED, shapeOf, shuntsOf, type Build, type Shunts } from "./heartSignals";
 import { TINT_KEYS, saturation, type Read } from "./heartTint";
@@ -27,6 +28,7 @@ export class HeartRenderer implements RendererAdapter {
   private motions: Motions = {};
   private lastT = NaN;
   private text: HeartText | null = null;
+  private highlight: Highlight | null = null;
   /** End-diastolic pressures and mean flows of the last beats. */
   meter = new BeatMeter();
   private annulus = 0; // mm; 0 = no patient yet
@@ -125,6 +127,11 @@ export class HeartRenderer implements RendererAdapter {
     this.text = text;
     this.schedule();
   }
+  /** What a lesson points at; kept when the patient changes. */
+  setHighlight(highlight: Highlight | null) {
+    this.highlight = highlight?.names.length ? highlight : null;
+    this.schedule();
+  }
   /** Forget the patient. */
   reset() {
     this.values.clear();
@@ -167,7 +174,7 @@ export class HeartRenderer implements RendererAdapter {
       if (next.some((v, i) => Math.abs(v - to[i]) > 1)) moving = true;
       this.tint[k] = next;
     }
-    drawHeart(this.ctx, this.w, this.h, this.shape(), this.tint, this.motions, this.text);
+    drawHeart(this.ctx, this.w, this.h, this.shape(), this.tint, this.motions, this.text, this.highlight);
     if (moving) this.schedule();
   }
 }

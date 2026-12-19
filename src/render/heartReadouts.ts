@@ -31,6 +31,8 @@ export const MONITOR_PATHS = [
   LVO,
   RVO,
 ];
+/** Blood flow through the ECMO circuit (L/min), 0 when it does not run. */
+export const ECMO_FLOW = "Ecls.flow_avg";
 /** The monitor holds zeros until its first beat after loading: those are unknown, not zero. */
 export const measured = (read: Read, meter: BeatMeter): Read => (p) => {
   const v = read(p);
@@ -152,7 +154,10 @@ export function flowList(read: Read, meter: BeatMeter | null, weightKg: number, 
     if (less > 0.05 * more) item.note = `${num(f.forward * 60)} L→R, ${num(f.back * 60)} R→L`;
     items.push(item);
   }
-  if (items.length > outputs && meter) {
+  const ecmo = read(ECMO_FLOW);
+  // VA-ECMO also feeds the body, past the heart: Qp:Qs of the heart would mislead
+  if (ecmo > 0) items.push({ label: "ECMO", value: `${num(ecmo)} ${unit}` });
+  else if (items.length > outputs && meter) {
     const net = (id: StreamId) => meter.flow(id)?.net ?? NaN;
     // what goes into the aorta minus what leaves through the duct; the caval veins would miss the coronary flow
     const ratio = (net("paLeft") + net("paRight")) / (net("ascending") - net("duct"));

@@ -8,14 +8,13 @@ import TabPanel from "primevue/tabpanel";
 import { useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
 import SelectButton from "primevue/selectbutton";
-import Diagram from "@/components/host/Diagram.vue";
 import Monitor from "@/components/host/Monitor.vue";
 import NumericReadoutPanel from "@/components/numerics/NumericReadoutPanel.vue";
 import LessonStepPanel from "@/components/lesson/LessonStepPanel.vue";
 import LessonChart from "@/components/lesson/LessonChart.vue";
 import LessonControls from "@/components/lesson/LessonControls.vue";
 import LessonFiguresPanel from "@/components/lesson/LessonFiguresPanel.vue";
-import DiagramLegend from "@/components/lesson/DiagramLegend.vue";
+import LessonPicture from "@/components/lesson/LessonPicture.vue";
 import Sle6000Screen from "@/components/host/sle6000/Sle6000Screen.vue";
 import CommonTasksPanel from "@/components/controls/CommonTasksPanel.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -23,10 +22,9 @@ import type { MonitorGroup } from "@/stores/monitors";
 import { LessonKey, useLesson } from "@/composables/useLesson";
 import { getLesson } from "@/lessons/index";
 import { LANGS, preferLang, t, UI } from "@/lessons/i18n";
-import { diagramNames } from "@/lessons/diagramLabels";
 
 // Guided lesson page (/lesson/:id) for nicupicu.nl. Step text with the
-// interventions below it on the left, the diagram full-height in the centre,
+// interventions below it on the left, the heart or the diagram in the centre,
 // and the bedside monitor and numerics stacked on the right. The router guard only lets known lesson ids
 // through, and App.vue keys the view on the id, so the lesson is fixed for
 // this component's lifetime.
@@ -50,27 +48,11 @@ const gridCols = lesson.layout?.reading
 const showInterventions = lesson.controls.length > 0;
 const showFigures = (lesson.figures?.length ?? 0) > 0;
 
-// full names for the diagram's abbreviations: a hover/tap tooltip on the diagram,
-// and a list in its legend of those on screen (labels that are already words,
-// like UPPER BODY, left out)
-const names = computed(() => diagramNames(lang.value));
-const shown = ref<{ name: string; label: string }[]>([]);
-const abbreviations = computed(() => {
-  const seen = new Set<string>();
-  const out: { abbr: string; name: string }[] = [];
-  for (const c of shown.value) {
-    const abbr = c.label.replace(/\s+/g, " ").trim();
-    const name = names.value[c.name];
-    if (!abbr || !name || abbr.toLowerCase() === name.toLowerCase() || seen.has(abbr)) continue;
-    seen.add(abbr);
-    out.push({ abbr, name });
-  }
-  return out.sort((a, b) => a.abbr.localeCompare(b.abbr));
-});
 const tasks = lesson.layout?.tasks;
 const { centreTabs, centreTab } = rt;
 const CENTRE_TAB = {
   diagram: { icon: "pi pi-sitemap", label: UI.diagram },
+  heart: { icon: "pi pi-heart", label: UI.heart },
   sle6000: { icon: "pi pi-tablet", label: UI.ventilator },
 } as const;
 
@@ -249,31 +231,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             <TabPanels>
               <TabPanel v-for="c in centreTabs" :key="c" :value="c">
                 <Sle6000Screen v-if="c === 'sle6000'" />
-                <div v-else class="relative">
-                  <Diagram
-                    :toolbar="false"
-                    height="calc(100vh - 10rem)"
-                    min-height="420px"
-                    :highlight="rt.diagramHighlight.value"
-                    :names="names"
-                    @compartments="shown = $event"
-                  />
-                  <DiagramLegend :abbreviations="abbreviations" />
-                </div>
+                <LessonPicture v-else :kind="c" tabs />
               </TabPanel>
             </TabPanels>
           </Tabs>
         </section>
-        <section v-else class="relative min-w-0 min-h-0">
-          <Diagram
-            :toolbar="false"
-            height="calc(100vh - 7rem)"
-            min-height="420px"
-            :highlight="rt.diagramHighlight.value"
-            :names="names"
-            @compartments="shown = $event"
-          />
-          <DiagramLegend :abbreviations="abbreviations" />
+        <section v-else class="min-w-0 min-h-0 lg:overflow-y-auto">
+          <LessonPicture :kind="centreTabs[0]" />
         </section>
 
         <section class="min-w-0 min-h-0 flex flex-col gap-3 lg:overflow-y-auto">
