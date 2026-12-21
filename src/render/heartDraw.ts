@@ -64,6 +64,12 @@ const vessel = (t: Tube, c: Rgb): Part => ({
  * from either side and leaving a narrow channel. The channel is the model's own current lumen, so the
  * drawing tightens as the duct constricts, which is the whole point of the lesion.
  */
+/**
+ * The coarctation shelf. It is drawn in the DUCT's own wall colour, at the point where the duct opens
+ * into the aorta, because that is what it is: ductal tissue that has migrated into the aortic wall. So
+ * it constricts with the duct, and the aorta narrows with it - which is the whole mechanism of the
+ * lesion, and why closing the duct is what turns a well-looking baby into a shocked one.
+ */
 function shelf(ctx: CanvasRenderingContext2D, c: Coarctation, tone: Rgb) {
   const { center: m, along: t, vessel: w, lumen } = c;
   const n = { x: -t.y, y: t.x }; // across the vessel
@@ -412,7 +418,7 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
       ...(o.aortaDistal ? [vessel(o.aortaDistal, tint.ad)] : []),
     ]);
     flow("ascending", "coronary", "arch", "neck0", "neck1", "neck2");
-    if (o.coarctation) shelf(ctx, o.coarctation, tint.ao);
+    if (o.coarctation) shelf(ctx, o.coarctation, ductTint);
   };
   if (!o.aortaRoot) aorta();
   layer(ctx, [

@@ -441,6 +441,10 @@ export function outline(s: HeartShape): HeartOutline {
   const archTangent = pt((tB.x - tA.x) / tLen, (tB.y - tA.y) / tLen);
   // an interrupted arch is drawn as two vessels with a gap between them, so the aorta stops short
   const interrupted = s.arch === "interrupted";
+  const archObstructed = s.arch !== "normal";
+  // where the duct opens into the aorta when the arch is obstructed: the isthmus itself
+  // in an interrupted arch that mouth has to be past the break, on the descending side
+  const ductMouth = aortaLine[Math.min(aortaLine.length - 1, interrupted ? isthmusAt + 5 : isthmusAt)];
   const aortaWhole = hlhs ? aortaLine.slice(rootEnd - 2) : aortaLine;
   const aortaMain = interrupted ? aortaLine.slice(0, Math.max(2, isthmusAt - 4)) : aortaWhole;
   return {
@@ -474,7 +478,11 @@ export function outline(s: HeartShape): HeartOutline {
       tube([pt(955, 430), pt(880, 445), pt(760, 480)], 40),
       tube([pt(955, 505), pt(880, 510), pt(760, 520)], 40),
     ],
-    duct: dAo && dPa ? { ...tube([pt(657, 212), pt(650, 285), pt(637, 358)], dAo), width2: dPa } : null,
+    // The duct meets the aorta AT the isthmus - just distal to the last neck vessel - which is the same
+    // spot the coarctation shelf sits, because the shelf is ductal tissue that has migrated into the
+    // aortic wall. In an interrupted arch it must also join the far side of the break, or it would be
+    // feeding the blind stump instead of the lower body. The normal heart keeps its own drawn position.
+    duct: dAo && dPa ? { ...tube(archObstructed ? [ductMouth, lerp(ductMouth, pt(637, 358), 0.55), pt(637, 358)] : [pt(657, 212), pt(650, 285), pt(637, 358)], dAo), width2: dPa } : null,
     // The coarctation sits where the duct meets the aorta - juxtaductal, which is the point of the lesion -
     // so it is placed at the point of the arch nearest the duct's aortic end rather than at a fixed index.
     coarctation:
