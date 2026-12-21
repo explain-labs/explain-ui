@@ -445,6 +445,12 @@ export function outline(s: HeartShape): HeartOutline {
   // where the duct opens into the aorta when the arch is obstructed: the isthmus itself
   // in an interrupted arch that mouth has to be past the break, on the descending side
   const ductMouth = aortaLine[Math.min(aortaLine.length - 1, interrupted ? isthmusAt + 5 : isthmusAt)];
+  // From the isthmus the duct has to reach the pulmonary trunk WITHOUT running the length of the
+  // descending aorta, which is 82 px wide and drawn over it, or of the pulmonary trunk, which is drawn
+  // after it. So it leaves the arch towards the midline first, into the open corridor under the arch
+  // where the duct of a normal heart is drawn, and only then turns down to the trunk.
+  const PA_MOUTH = pt(637, 358);
+  const ductLine = [ductMouth, pt(ductMouth.x - 62, ductMouth.y + 20), lerp(pt(ductMouth.x - 62, ductMouth.y + 20), PA_MOUTH, 0.55), PA_MOUTH];
   const aortaWhole = hlhs ? aortaLine.slice(rootEnd - 2) : aortaLine;
   const aortaMain = interrupted ? aortaLine.slice(0, Math.max(2, isthmusAt - 4)) : aortaWhole;
   return {
@@ -482,7 +488,7 @@ export function outline(s: HeartShape): HeartOutline {
     // spot the coarctation shelf sits, because the shelf is ductal tissue that has migrated into the
     // aortic wall. In an interrupted arch it must also join the far side of the break, or it would be
     // feeding the blind stump instead of the lower body. The normal heart keeps its own drawn position.
-    duct: dAo && dPa ? { ...tube(archObstructed ? [ductMouth, lerp(ductMouth, pt(637, 358), 0.55), pt(637, 358)] : [pt(657, 212), pt(650, 285), pt(637, 358)], dAo), width2: dPa } : null,
+    duct: dAo && dPa ? { ...tube(archObstructed ? ductLine : [pt(657, 212), pt(650, 285), pt(637, 358)], dAo), width2: dPa } : null,
     // The coarctation sits where the duct meets the aorta - juxtaductal, which is the point of the lesion -
     // so it is placed at the point of the arch nearest the duct's aortic end rather than at a fixed index.
     coarctation:
