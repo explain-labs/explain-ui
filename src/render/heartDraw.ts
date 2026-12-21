@@ -1,4 +1,4 @@
-import { BOX, coneWidth, outline, spline, type Cone, type HeartOutline, type HeartShape, type Hole, type Override, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
+import { BOX, coneWidth, outline, spline, type Coarctation, type Cone, type HeartOutline, type HeartShape, type Hole, type Override, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
 import type { Labels } from "./heartReadouts";
 import { markOf, type Highlight } from "./heartMarks";
 import { STREAMS, streamLines, streaks, type StreamId } from "./heartStreams";
@@ -57,6 +57,32 @@ const vessel = (t: Tube, c: Rgb): Part => ({
   fill: css(c),
   width: t.width,
 });
+
+/**
+ * The coarctation shelf: ductal tissue in the aortic wall, drawn as two wedges biting into the lumen
+ * from either side and leaving a narrow channel. The channel is the model's own current lumen, so the
+ * drawing tightens as the duct constricts, which is the whole point of the lesion.
+ */
+function shelf(ctx: CanvasRenderingContext2D, c: Coarctation, tone: Rgb) {
+  const { center: m, along: t, vessel: w, lumen } = c;
+  const n = { x: -t.y, y: t.x }; // across the vessel
+  const half = w / 2 + VESSEL_WALL / 2;
+  const open = Math.max(2, lumen) / 2;
+  const len = Math.max(10, w * 0.42); // how far along the vessel the shelf reaches
+  const wall = css(mix(tone, WHITE, 0.45));
+  for (const side of [1, -1] as const) {
+    const tip = { x: m.x + n.x * open * side, y: m.y + n.y * open * side };
+    const outA = { x: m.x + n.x * half * side - t.x * len, y: m.y + n.y * half * side - t.y * len };
+    const outB = { x: m.x + n.x * half * side + t.x * len, y: m.y + n.y * half * side + t.y * len };
+    const p = new Path2D();
+    p.moveTo(outA.x, outA.y);
+    p.lineTo(tip.x, tip.y);
+    p.lineTo(outB.x, outB.y);
+    p.closePath();
+    ctx.fillStyle = wall;
+    ctx.fill(p);
+  }
+}
 
 function layer(ctx: CanvasRenderingContext2D, parts: Part[]) {
   const stroke = (p: Part, extra: number, color: string | CanvasGradient) => {
@@ -377,8 +403,11 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
       ...o.arteriesNeck.map((t) => vessel(t, tint.ao)),
       ...(o.aortaRoot ? [tapered(o.aortaRoot, tint.ao)] : []),
       vessel(o.aorta, tint.ao),
+      // an interrupted arch: the descending aorta is a separate vessel, fed only by the duct
+      ...(o.aortaDistal ? [vessel(o.aortaDistal, tint.ao)] : []),
     ]);
     flow("ascending", "coronary", "arch", "neck0", "neck1", "neck2");
+    if (o.coarctation) shelf(ctx, o.coarctation, tint.ao);
   };
   if (!o.aortaRoot) aorta();
   layer(ctx, [

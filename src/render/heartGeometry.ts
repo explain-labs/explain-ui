@@ -13,6 +13,10 @@ export const BOX = { x: 100, y: 40, w: 870, h: 1030 };
 /** How the heart is built. tof: the aorta overrides a subaortic VSD and the RV outflow is narrow.
  *  hlhs: mitral and aortic atresia, a small cavity in a thick LV and a narrow ascending aorta. */
 export type Anatomy = "normal" | "tof" | "hlhs";
+/** Obstruction of the aortic arch, which is a property of the great vessels rather than of the chambers,
+ *  so it is tracked beside `Anatomy` and not inside it. coarctation: a shelf of ductal tissue narrows the
+ *  isthmus, and narrows further as the duct constricts. interrupted: the arch is simply discontinuous. */
+export type Arch = "normal" | "coarctation" | "interrupted";
 
 /** Chamber and vessel sizes are cbrt(volume) / mitral annulus diameter, see `sizeOf`. */
 export interface HeartShape {
@@ -33,6 +37,8 @@ export interface HeartShape {
   vsd: number;
   anatomy: Anatomy;
   rvot: number; // tof: diameter of the RV outflow / annulus diameter, 0 = atresia
+  arch: Arch; // obstruction of the aortic arch at the isthmus
+  isthmus: number; // coarctation: lumen of the isthmus / annulus diameter
 }
 /** Design px of a width of one mitral annulus; keeps vessels, duct and defects in proportion. */
 export const PX_PER_ANNULUS = 122;
@@ -42,7 +48,7 @@ export const PX_PER_ANNULUS = 122;
 export const REF: HeartShape = {
   lv: 1.7, rv: 1.88, la: 1.5, ra: 1.42, ao: 1.55, pa: 1.55,
   septum: 0, mitral: 0, tricuspid: 0, aortic: 0, pulmonary: 0,
-  ductAo: 0, ductPa: 0, fo: 0, vsd: 0, anatomy: "normal", rvot: 0.73,
+  ductAo: 0, ductPa: 0, fo: 0, vsd: 0, anatomy: "normal", rvot: 0.73, arch: "normal", isthmus: 0,
 };
 
 /** Dimensionless size of a volume (L) in a heart with this mitral annulus (mm). */
@@ -204,6 +210,9 @@ export interface HeartOutline {
   arteriesNeck: Tube[];
   aortaDown: Tube;
   aortaRoot: Cone | null; // hlhs: the narrow ascending aorta, blind at its start; `aorta` then starts at the arch
+  aortaDistal: Tube | null; // interrupted arch: the descending aorta, a separate vessel fed only by the duct
+  coarctation: Coarctation | null; // the shelf at the isthmus
+  archGap: { a: Pt; b: Pt } | null; // interrupted arch: the ends either side of the break
   paMain: Tube; // trunk and left branch in one; tof: the left branch only
   paTrunk: Cone | null; // tof: the trunk, narrow at the valve
   paRight: Tube;
@@ -216,6 +225,14 @@ export interface HeartOutline {
   vsd: Hole | null;
   override: Override | null; // tof
   atresia: { pulmonary: boolean; left: boolean }; // valves that never formed: no leaflets, no opening
+}
+/** The coarctation shelf: where it sits on the arch, which way the arch runs there, the vessel's own
+ *  width and the lumen left open. */
+export interface Coarctation {
+  center: Pt;
+  along: Pt; // unit tangent of the arch at that point
+  vessel: number; // full width of the aorta there
+  lumen: number; // what the shelf leaves open
 }
 /** tof: the opening under the overriding aorta, between the aortic ring and the crest of the septum. */
 export interface Override {
@@ -409,6 +426,19 @@ export function outline(s: HeartShape): HeartOutline {
     12,
   );
   const rootEnd = 46; // hlhs: just before the first neck vessel, where the narrow aorta runs into the arch
+  // where the duct joins the arch: the isthmus, and so where an arch obstruction sits
+  const ductAt = pt(657, 212);
+  const d2 = (p: Pt) => (p.x - ductAt.x) ** 2 + (p.y - ductAt.y) ** 2;
+  let isthmusAt = 0;
+  for (let i = 1; i < aortaLine.length; i++) if (d2(aortaLine[i]) < d2(aortaLine[isthmusAt])) isthmusAt = i;
+  const tA = aortaLine[Math.max(0, isthmusAt - 1)];
+  const tB = aortaLine[Math.min(aortaLine.length - 1, isthmusAt + 1)];
+  const tLen = Math.hypot(tB.x - tA.x, tB.y - tA.y) || 1;
+  const archTangent = pt((tB.x - tA.x) / tLen, (tB.y - tA.y) / tLen);
+  // an interrupted arch is drawn as two vessels with a gap between them, so the aorta stops short
+  const interrupted = s.arch === "interrupted";
+  const aortaWhole = hlhs ? aortaLine.slice(rootEnd - 2) : aortaLine;
+  const aortaMain = interrupted ? aortaLine.slice(0, Math.max(2, isthmusAt - 4)) : aortaWhole;
   return {
     lv, rv, la, ra, lvMuscle: single?.muscle ?? null, lvWall, rvWall, septumMid,
     valves: v,
@@ -417,7 +447,8 @@ export function outline(s: HeartShape): HeartOutline {
       lv: hlhs ? [] : [papillary(lv[48], v.mitral, 1, 74), papillary(lv[57], v.mitral, 0, 66)],
       rv: [papillary(inflow, v.tricuspid, 1, 70), papillary(septalLow, v.tricuspid, 0, 44)],
     },
-    aorta: hlhs ? { line: aortaLine.slice(rootEnd - 2), width: wAo } : { line: aortaLine, width: wAo },
+    aorta: { line: aortaMain, width: wAo },
+    aortaDistal: interrupted ? { line: aortaLine.slice(Math.min(aortaLine.length - 2, isthmusAt + 4)), width: wAo } : null,
     aortaRoot: hlhs ? { line: aortaLine.slice(0, rootEnd + 1), width: wAo * 0.5, width2: wAo, flare: 8, blind: true } : null,
     atresia: { pulmonary: paAtresia, left: hlhs },
     override: tof ? { crestL: s1, crestR: over(s1), wall: gap, low: lerp(sept(0.55, 1), over(sept(0.55, 1)), 0.5) } : null,
@@ -440,6 +471,13 @@ export function outline(s: HeartShape): HeartOutline {
       tube([pt(955, 505), pt(880, 510), pt(760, 520)], 40),
     ],
     duct: dAo && dPa ? { ...tube([pt(657, 212), pt(650, 285), pt(637, 358)], dAo), width2: dPa } : null,
+    // The coarctation sits where the duct meets the aorta - juxtaductal, which is the point of the lesion -
+    // so it is placed at the point of the arch nearest the duct's aortic end rather than at a fixed index.
+    coarctation:
+      s.arch === "coarctation"
+        ? { center: aortaLine[isthmusAt], along: archTangent, vessel: wAo, lumen: clamp(px(s.isthmus, wAo * 0.92), 3, wAo * 0.92) }
+        : null,
+    archGap: s.arch === "interrupted" ? { a: aortaLine[Math.max(0, isthmusAt - 4)], b: aortaLine[Math.min(aortaLine.length - 1, isthmusAt + 4)] } : null,
     fo: fo ? { center: pt(422, 527), flow: pt(-1, 0), width: fo, depth: 34 } : null,
     vsd: vsd && !hlhs ? { center: pt(vsdAt.x + (n.x * gap) / 2, vsdAt.y + (n.y * gap) / 2), flow: n, width: vsd, depth: gap } : null,
   };
