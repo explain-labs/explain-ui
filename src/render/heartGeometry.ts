@@ -11,7 +11,7 @@ export interface Pt {
 export const BOX = { x: 100, y: 40, w: 870, h: 1030 };
 
 /** How the heart is built. tof: the aorta overrides a subaortic VSD and the RV outflow is narrow.
- *  hlhs: mitral and aortic atresia, a rudimentary LV and a thin ascending aorta. */
+ *  hlhs: mitral and aortic atresia, a small cavity in a thick LV and a narrow ascending aorta. */
 export type Anatomy = "normal" | "tof" | "hlhs";
 
 /** Chamber and vessel sizes are cbrt(volume) / mitral annulus diameter, see `sizeOf`. */
@@ -194,6 +194,7 @@ export interface HeartOutline {
   rv: Pt[];
   la: Pt[];
   ra: Pt[];
+  lvMuscle: Pt[] | null; // hlhs: the outside of the LV; its lower side lies behind the RV
   lvWall: number; // wall thickness
   rvWall: number;
   septumMid: Pt; // LV side of the septum, half way
@@ -202,7 +203,7 @@ export interface HeartOutline {
   aorta: Tube;
   arteriesNeck: Tube[];
   aortaDown: Tube;
-  aortaRoot: Cone | null; // hlhs: the thin ascending aorta; `aorta` then starts at the arch
+  aortaRoot: Cone | null; // hlhs: the narrow ascending aorta, blind at its start; `aorta` then starts at the arch
   paMain: Tube; // trunk and left branch in one; tof: the left branch only
   paTrunk: Cone | null; // tof: the trunk, narrow at the valve
   paRight: Tube;
@@ -223,8 +224,10 @@ export interface Override {
   wall: number; // thickness of the septum
   low: Pt; // a point further down inside the septum
 }
-/** A vessel that narrows or widens evenly. */
-export type Cone = Tube & { width2: number };
+/** A vessel that narrows or widens from `width` to `width2`: evenly, or mostly at the end (`flare` > 1). */
+export type Cone = Tube & { width2: number; flare?: number; blind?: boolean };
+/** Width of a cone at fraction f of its line; one that flares is at full width just before its end. */
+export const coneWidth = (t: Cone, f: number) => t.width + (t.width2 - t.width) * (t.flare ? Math.min(1, f / 0.95) ** t.flare : f);
 /** A gap in a septum. */
 export interface Hole {
   center: Pt;
@@ -249,6 +252,28 @@ function ringOf(t: Tube): { a: Pt; b: Pt } {
   return { a: pt(p.x + x, p.y + y), b: pt(p.x - x, p.y - y) };
 }
 
+// hlhs: the RV is the only pump and makes the lower border and the apex; the LV is a thick muscle on its
+// left shoulder. Its upper side is the floor of the left atrium, where the mitral valve never formed; the small
+// cavity below it neither fills nor empties
+function hlhsShapes(gr: number) {
+  const reach = Math.pow(gr, 0.6);
+  const rvApex = wallPoint(pt(650, 800), pt(842, 938), reach);
+  return {
+    lv: spline([pt(668, 640), pt(728, 612), pt(786, 598), pt(822, 610), pt(831, 662), pt(828, 712), pt(802, 728), pt(752, 700), pt(706, 668)], true, 13),
+    muscle: spline(
+      [
+        pt(585, 612), pt(645, 602), pt(700, 576), pt(775, 554), pt(848, 540), pt(896, 562), pt(922, 660), pt(928 - (842 - rvApex.x) * 0.45, 780 - (938 - rvApex.y) * 0.4),
+        pt(rvApex.x + 62, rvApex.y - 74), pt(rvApex.x + 22, rvApex.y - 14), pt(rvApex.x - 60, rvApex.y - 60), pt(640, 750),
+      ],
+      true,
+    ),
+    rvApex,
+    inflow: pt(625, 985),
+    septal: pt(622, 716),
+    septalLow: pt(738, 832),
+  };
+}
+
 export function outline(s: HeartShape): HeartOutline {
   const tof = s.anatomy === "tof";
   const hlhs = s.anatomy === "hlhs";
@@ -259,7 +284,7 @@ export function outline(s: HeartShape): HeartOutline {
   const gla = stretch(s.la, REF.la);
   const gra = stretch(s.ra, REF.ra);
   // the same muscle around a smaller cavity is thicker; an RV that pumps at systemic pressure is as thick as an LV
-  const lvWall = hlhs ? 44 : clamp(32 * Math.pow(gl, -0.75), 20, 62);
+  const lvWall = clamp(32 * Math.pow(gl, -0.75), 20, 62);
   const rvWall = clamp((tof || hlhs ? 28 : 15) * Math.pow(gr, -0.75), 10, tof || hlhs ? 46 : 30);
 
   // the trunk rises into the arch and divides there, below the duct
@@ -297,9 +322,9 @@ export function outline(s: HeartShape): HeartOutline {
   const septumTop = tof ? lerp(v.aortic.a, v.aortic.b, 0.5) : top;
 
   const core = pt(700, 730);
-  const lv = hlhs
-    ? // a small cavity that neither fills nor empties
-      spline([pt(750, 648), pt(788, 654), pt(804, 702), pt(794, 758), pt(774, 778), pt(752, 740), pt(740, 688)], true, 13)
+  const single = hlhs ? hlhsShapes(gr) : null;
+  const lv = single
+    ? single.lv
     : spline(
         [
           septumTop,
@@ -318,14 +343,14 @@ export function outline(s: HeartShape): HeartOutline {
   // RV: its septal side follows the LV's, one septum further
   const gap = lvWall * 1.12;
   const over = (p: Pt) => pt(p.x + n.x * gap, p.y + n.y * gap);
-  const rvApex = hlhs ? wallPoint(pt(650, 800), pt(815, 925), Math.pow(gr, 0.6)) : wallPoint(pt(630, 810), pt(728, 938), Math.pow(gr, 0.6));
+  const rvApex = single ? single.rvApex : wallPoint(pt(630, 810), pt(728, 938), Math.pow(gr, 0.6));
   const rcore = pt(545, 770);
-  const inflow = wallPoint(rcore, hlhs ? pt(610, 975) : pt(580, 958), gr);
+  const inflow = wallPoint(rcore, single ? single.inflow : pt(580, 958), gr);
   // tof: a muscular channel under the pulmonary valve, and the outlet septum between it and the aorta
   const c = paAtresia ? 9 : rvot / 2;
   const channel = [pt(497 - c, paAtresia ? 628 : 640), pt(503 + c, paAtresia ? 632 : 644)];
-  const septal = hlhs ? pt(668, 690) : over(s1);
-  const septalLow = hlhs ? pt(718, 822) : over(septumMid);
+  const septal = single ? single.septal : over(s1);
+  const septalLow = single ? single.septalLow : over(septumMid);
   const rv = spline(
     [
       v.tricuspid.a,
@@ -383,9 +408,9 @@ export function outline(s: HeartShape): HeartOutline {
     false,
     12,
   );
-  const rootEnd = 44; // hlhs: just before the first neck vessel
+  const rootEnd = 46; // hlhs: just before the first neck vessel, where the narrow aorta runs into the arch
   return {
-    lv, rv, la, ra, lvWall, rvWall, septumMid,
+    lv, rv, la, ra, lvMuscle: single?.muscle ?? null, lvWall, rvWall, septumMid,
     valves: v,
     // both on the free wall in the LV; in the RV one on the free wall and a small one on the septum
     papillaries: {
@@ -393,7 +418,7 @@ export function outline(s: HeartShape): HeartOutline {
       rv: [papillary(inflow, v.tricuspid, 1, 70), papillary(septalLow, v.tricuspid, 0, 44)],
     },
     aorta: hlhs ? { line: aortaLine.slice(rootEnd - 2), width: wAo } : { line: aortaLine, width: wAo },
-    aortaRoot: hlhs ? { line: aortaLine.slice(0, rootEnd + 1), width: 20, width2: wAo } : null,
+    aortaRoot: hlhs ? { line: aortaLine.slice(0, rootEnd + 1), width: wAo * 0.5, width2: wAo, flare: 8, blind: true } : null,
     atresia: { pulmonary: paAtresia, left: hlhs },
     override: tof ? { crestL: s1, crestR: over(s1), wall: gap, low: lerp(sept(0.55, 1), over(sept(0.55, 1)), 0.5) } : null,
     arteriesNeck: [

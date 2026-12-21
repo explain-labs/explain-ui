@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REF, area, outline, valve, type ValveName } from "./heartGeometry";
+import { REF, area, coneWidth, outline, valve, type ValveName } from "./heartGeometry";
 
 describe("heart geometry", () => {
   it("makes a chamber larger when it fills", () => {
@@ -85,10 +85,24 @@ describe("heart geometry", () => {
     expect(o.rvWall).toBeGreaterThan(outline(REF).rvWall * 1.5);
     expect(outline({ ...REF, anatomy: "tof", rvot: 0, vsd: 0.65 }).atresia.pulmonary).toBe(true);
   });
-  it("keeps the rudimentary LV of hlhs small and still", () => {
-    const o = (lv: number) => outline({ ...REF, anatomy: "hlhs", lv });
-    expect(area(o(1.7).lv)).toBeLessThan(0.2 * area(outline(REF).lv));
-    expect(o(1.2).lv).toEqual(o(1.7).lv);
-    expect(o(1.7).aortaRoot!.width).toBeLessThan(0.4 * o(1.7).aorta.width);
+  it("draws hlhs with a small still cavity in a thick LV, an RV at the apex and a narrow blind aorta", () => {
+    const o = (lv: number, rv = REF.rv) => outline({ ...REF, anatomy: "hlhs", lv, rv });
+    const h = o(1.7);
+    expect(area(h.lv)).toBeLessThan(0.25 * area(outline(REF).lv));
+    expect(area(h.lvMuscle!)).toBeGreaterThan(3 * area(h.lv));
+    expect(o(1.2).lv).toEqual(h.lv);
+    expect(o(1.7, 1.4).lv).toEqual(h.lv);
+    const low = (p: { y: number }[]) => Math.max(...p.map((q) => q.y));
+    for (const rv of [1.4, 1.9, 2.3]) expect(low(o(1.7, rv).rv)).toBeGreaterThan(low(o(1.7, rv).lvMuscle!));
+    const root = h.aortaRoot!;
+    for (const f of [0, 0.4, 0.7]) expect(coneWidth(root, f)).toBeLessThan(0.6 * h.aorta.width);
+    expect(coneWidth(root, 1)).toBeCloseTo(h.aorta.width); // runs into the arch without a step
+    expect(root.line).toContainEqual(h.aorta.line[0]);
+  });
+  it("leaves the LV muscle and the aortic root to hlhs", () => {
+    for (const anatomy of ["normal", "tof"] as const) {
+      const o = outline({ ...REF, anatomy });
+      expect([o.lvMuscle, o.aortaRoot]).toEqual([null, null]);
+    }
   });
 });
