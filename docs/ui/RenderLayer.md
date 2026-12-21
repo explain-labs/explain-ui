@@ -136,6 +136,10 @@ Canvas 2D, painted on `requestAnimationFrame` only when something changed; nothi
 - **Anatomy.** `HeartShape.anatomy` is `normal`, `tof` or `hlhs`. `outline` then adds `override` and `paTrunk` (tof) or
   `aortaRoot` (hlhs), and `atresia` marks the valves that never formed. In tof only the pulmonary valve and trunk
   narrow; the branches follow the PA volume.
+- **HLHS shapes** (`hlhsShapes`). The RV makes the lower border and the apex and moves with its volume. The LV is a
+  thick muscle (`lvMuscle`) with a small still cavity; its upper side is the floor of the LA, because the mitral valve
+  never formed. The ascending aorta (`aortaRoot`) is a narrow tube with a blind end that flares into the arch. It is
+  painted after the ventricles and before the pulmonary trunk, and its blood runs backwards (`coronary`).
 - **Streaks.** They move by the summed flow of every fast sample, at half speed.
 - **Signs.** `AAR_DA` + is aorta to PA; `LA_RAIVCI`, `LA_RASVC` and `VSD` + are left to right; `IVS.vol_spt` + is
   towards the RV.

@@ -108,7 +108,7 @@ export function streamLines(o: HeartOutline): Partial<Record<StreamId, Line>> {
   if (o.aortaRoot) {
     for (const k of ["mitral", "lvot", "ascending"] as const) delete out[k];
     out.arch = l(cut(a, 0, 0.92), o.aorta.width);
-    out.coronary = l([...o.aortaRoot.line].reverse(), o.aortaRoot.width2, o.aortaRoot.width);
+    out.coronary = l([...o.aortaRoot.line].reverse(), o.aortaRoot.width);
   }
   if (o.duct) out.duct = l(o.duct.line, o.duct.width, o.duct.width2);
   for (const k of ["fo", "vsd"] as const) {
