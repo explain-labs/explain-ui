@@ -17,6 +17,7 @@ export interface HeartTint {
   svc: Rgb;
   ivc: Rgb;
   pv: Rgb;
+  ad: Rgb; // the descending aorta, below an arch obstruction not the same blood as `ao`
 }
 
 const EDGE = "#140d10";
@@ -67,17 +68,20 @@ function shelf(ctx: CanvasRenderingContext2D, c: Coarctation, tone: Rgb) {
   const { center: m, along: t, vessel: w, lumen } = c;
   const n = { x: -t.y, y: t.x }; // across the vessel
   const half = w / 2 + VESSEL_WALL / 2;
-  const open = Math.max(2, lumen) / 2;
-  const len = Math.max(10, w * 0.42); // how far along the vessel the shelf reaches
+  const open = Math.min(Math.max(2, lumen) / 2, half - 2);
+  const len = Math.max(12, w * 0.5); // how far along the vessel the narrowing reaches
   const wall = css(mix(tone, WHITE, 0.45));
+  const at = (along: number, across: number): Pt => ({ x: m.x + t.x * along + n.x * across, y: m.y + t.y * along + n.y * across });
   for (const side of [1, -1] as const) {
-    const tip = { x: m.x + n.x * open * side, y: m.y + n.y * open * side };
-    const outA = { x: m.x + n.x * half * side - t.x * len, y: m.y + n.y * half * side - t.y * len };
-    const outB = { x: m.x + n.x * half * side + t.x * len, y: m.y + n.y * half * side + t.y * len };
+    // a quadratic whose midpoint sits at the lumen: B(0.5) = (P0 + 2C + P2) / 4, so the control point
+    // goes to 2*open - half and the curve passes smoothly through the waist
+    const ctrl = (2 * open - half) * side;
     const p = new Path2D();
-    p.moveTo(outA.x, outA.y);
-    p.lineTo(tip.x, tip.y);
-    p.lineTo(outB.x, outB.y);
+    const a = at(-len, half * side);
+    p.moveTo(a.x, a.y);
+    const c1 = at(0, ctrl);
+    const b = at(len, half * side);
+    p.quadraticCurveTo(c1.x, c1.y, b.x, b.y);
     p.closePath();
     ctx.fillStyle = wall;
     ctx.fill(p);
@@ -197,6 +201,7 @@ export interface HeartText {
 const LABEL_AT: Record<keyof Labels, Pt> = {
   ra: { x: 262, y: 590 }, rv: { x: 520, y: 800 }, la: { x: 790, y: 478 }, lv: { x: 772, y: 752 },
   ao: { x: 880, y: 112 }, pa: { x: 885, y: 222 }, svc: { x: 264, y: 190 }, ivc: { x: 262, y: 985 }, pv: { x: 0, y: 0 },
+  ad: { x: 0, y: 0 }, // a tint source, not a labelled chamber
 };
 function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number) {
   const size = Math.max(23, 12 / k); // at least 12 px on the screen
@@ -388,7 +393,7 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   // the duct carries the blood of the side it comes from
   const ductTint = mix(tint.pa, tint.ao, motions.duct?.forward ?? 1);
 
-  layer(ctx, [vessel(o.aortaDown, tint.ao)]);
+  layer(ctx, [vessel(o.aortaDown, tint.ad)]);
   flow("descending");
   layer(ctx, [
     ...o.pulmVeins.map((t) => vessel(t, tint.pv)),
@@ -404,7 +409,7 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
       ...(o.aortaRoot ? [tapered(o.aortaRoot, tint.ao)] : []),
       vessel(o.aorta, tint.ao),
       // an interrupted arch: the descending aorta is a separate vessel, fed only by the duct
-      ...(o.aortaDistal ? [vessel(o.aortaDistal, tint.ao)] : []),
+      ...(o.aortaDistal ? [vessel(o.aortaDistal, tint.ad)] : []),
     ]);
     flow("ascending", "coronary", "arch", "neck0", "neck1", "neck2");
     if (o.coarctation) shelf(ctx, o.coarctation, tint.ao);

@@ -426,11 +426,15 @@ export function outline(s: HeartShape): HeartOutline {
     12,
   );
   const rootEnd = 46; // hlhs: just before the first neck vessel, where the narrow aorta runs into the arch
-  // where the duct joins the arch: the isthmus, and so where an arch obstruction sits
-  const ductAt = pt(657, 212);
-  const d2 = (p: Pt) => (p.x - ductAt.x) ** 2 + (p.y - ductAt.y) ** 2;
-  let isthmusAt = 0;
-  for (let i = 1; i < aortaLine.length; i++) if (d2(aortaLine[i]) < d2(aortaLine[isthmusAt])) isthmusAt = i;
+  // The isthmus: the arch just BEYOND the last neck vessel (the left subclavian). That is where a
+  // coarctation shelf sits and where a type I arch is interrupted - compare the Basel drawings
+  // "Aortic coarctation with biscuspid aortic valve" and "Interrupted aortic arch Type I"
+  // (chd-diagrams.com 047 and 049_1), which both place it on the descending limb past the last branch.
+  const lastNeck = pt(688, 222);
+  const d2 = (p: Pt) => (p.x - lastNeck.x) ** 2 + (p.y - lastNeck.y) ** 2;
+  let neckAt = 0;
+  for (let i = 1; i < aortaLine.length; i++) if (d2(aortaLine[i]) < d2(aortaLine[neckAt])) neckAt = i;
+  const isthmusAt = Math.min(aortaLine.length - 2, neckAt + 7);
   const tA = aortaLine[Math.max(0, isthmusAt - 1)];
   const tB = aortaLine[Math.min(aortaLine.length - 1, isthmusAt + 1)];
   const tLen = Math.hypot(tB.x - tA.x, tB.y - tA.y) || 1;
