@@ -6734,6 +6734,133 @@ export const MODEL_INTERFACES: Record<string, InterfaceField[]> = {
       "readonly": false
     }
   ],
+  "Coarctation": [
+    {
+      "target": "description",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "caption",
+      "readonly": true,
+      "caption": "description"
+    },
+    {
+      "target": "is_enabled",
+      "type": "boolean",
+      "build_prop": true,
+      "edit_mode": "all",
+      "readonly": false,
+      "caption": "enabled"
+    },
+    {
+      "caption": "isthmus lumen, duct open (mm)",
+      "target": "diameter_open",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0.1,
+      "ul": 12,
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": false,
+      "slider": true
+    },
+    {
+      "caption": "isthmus lumen, duct closed (mm)",
+      "target": "diameter_closed",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0,
+      "ul": 12,
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": false,
+      "slider": true
+    },
+    {
+      "caption": "shelf exponent",
+      "target": "shelf_exponent",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "discharge coefficient",
+      "target": "discharge_coeff",
+      "type": "number",
+      "delta": 0.05,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0.1,
+      "ul": 1,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "isthmus vessel",
+      "target": "isthmus_model",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "isthmus resistor",
+      "target": "isthmus_resistor",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "duct model",
+      "target": "duct_model",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "ductal tissue patency (0-1)",
+      "target": "patency",
+      "type": "number",
+      "delta": 0.01,
+      "factor": 1,
+      "rounding": 3,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "current isthmus lumen (mm)",
+      "target": "diameter",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "isthmus jet velocity (m/s)",
+      "target": "velocity",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    }
+  ],
   "Pda": [
     {
       "target": "description",
