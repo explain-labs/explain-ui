@@ -91,7 +91,13 @@ export class HeartRenderer implements RendererAdapter {
       const d = travel(volume[i], this.annulus, (l.width + l.width2) / 2);
       m.step = Math.max(-MAX_STEP, Math.min(MAX_STEP, d));
       m.offset += m.step;
-      if (m.step) m.forward += ((m.step > 0 ? 1 : 0) - m.forward) * 0.2;
+      // The colour of a bidirectional duct follows the blood actually moved, not merely the sign of this
+      // frame's flow. Easing at a fixed rate makes a trickle recolour the vessel as fast as a jet, and in
+      // an interrupted arch that is badly misleading: its duct reverses for 43 % of the beat's DURATION
+      // but only 5 % of its VOLUME, so a sign-driven colour paints it aortic for nearly half of every
+      // beat. Weighting the ease by the size of the step keeps the duct the colour of the blood that
+      // actually goes through it.
+      if (m.step) m.forward += ((m.step > 0 ? 1 : 0) - m.forward) * 0.2 * Math.min(1, Math.abs(m.step) / (0.25 * MAX_STEP));
       m.speed += (Math.abs(m.step) - m.speed) * 0.2;
     });
   }
