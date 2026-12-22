@@ -24,7 +24,7 @@ Rules of thumb:
   compose with interventions and weight-scaling. E.g. stiffer LV → `LV.el_max_factor_ps` 1.3.
 - Only fields listed here are accepted; readonly measured-outputs and structural wiring are omitted.
 
-Snapshot: **47 model_types**, **534 settable params**, **53 functions**
+Snapshot: **49 model_types**, **551 settable params**, **53 functions**
 (+ 71 Guided commands, 7 diagram actions). Regenerate with `node scripts/build_command_catalog.mjs`.
 
 ---
@@ -683,6 +683,31 @@ _setProp_:
 - `umb_art_res_factor` — umb artery resistance factor (factor, range 0–100)
 - `umb_ven_res_factor` — umb vein resistance factor (factor, range 0–100)
 - `plf_res_factor` — fetal placenta resistance factor (factor, range 0–10)
+
+### PulmonaryEdema
+
+_setProp_:
+- `fraction_max` — maximum flooded fraction (number, range 0–0.9)
+- `safety_margin` — interstitial/lymphatic reserve (mmHg) (number, mmHg, range 0–20)
+- `pres_half` — half-flooding excess pressure (mmHg) (number, mmHg, range 0.5–40) _(extra)_
+- `tau_fill` — filling time constant (s) (number, s, range 1–7200) _(extra)_
+- `tau_clear` — clearing time constant (s) (number, s, range 1–86400) _(extra)_
+- `sigma` — capillary reflection coefficient (number, range 0–1) _(extra)_
+- `oncotic_base` — oncotic pressure at reference albumin (mmHg) (number, mmHg) _(advanced)_
+- `albumin_ref` — reference albumin (g/L) (number, g/L) _(advanced)_
+- `is_enabled` — enabled (boolean) _(all)_
+
+### PulmonaryVenousConnection
+
+_setProp_:
+- `diameter_stenosis` — stenosis lumen (mm) (number, mm, range 0–12)
+- `diameter` — channel lumen (mm) (number, mm, range 0.1–16)
+- `length` — channel length (mm) (number, mm, range 1–120) _(extra)_
+- `stenosis_length` — stenosis length (mm) (number, mm, range 0–120) _(extra)_
+- `discharge_coeff` — discharge coefficient (number, range 0.1–1) _(extra)_
+- `diameter_stenosis_factor_ps` — stenosis lumen factor (number) _(factors)_
+- `diameter_factor_ps` — channel lumen factor (number) _(factors)_
+- `is_enabled` — enabled (boolean) _(all)_
 
 ### Resistor
 

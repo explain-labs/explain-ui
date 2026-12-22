@@ -11967,6 +11967,521 @@ interstitial -> plasma shift ~18 mL); respiratory suite flags only the intended 
 
 ```
 
+### FILE: explain-engine/docs/PulmonaryEdema.md
+
+````markdown
+# PulmonaryEdema
+
+Alveolar flooding driven by pulmonary capillary pressure. It computes a flooded fraction per lung from
+a Starling balance and hands it to [`Respiration`](./Respiration.md)'s atelectasis machinery, which
+already knows what to do with lung units that no longer exchange gas.
+
+---
+
+## 1. Summary
+
+The engine had no lung water. Nothing connected pulmonary venous hypertension to gas exchange, which
+left a hole under every lesion that dams the lungs — obstructed TAPVC, a restrictive atrial septum in
+HLHS, mitral stenosis, cor triatriatum. In all of those the hypoxaemia is as much oedema as reduced
+pulmonary flow, and the simulator could previously produce only the second half.
+
+This model closes that loop. It does not re-implement collapse: a flooded alveolus behaves, for gas
+exchange, exactly like a collapsed one, and `Respiration` already models that — loss of aerated volume,
+of compliance and of exchange surface, with the flooded units' perfusion split between shunt and
+hypoxic vasoconstriction. This model only decides *how much* of each lung is flooded.
+
+## 2. Physiology
+
+Rudolph sets out the mechanism for obstructed pulmonary venous drainage (*Congenital Diseases of the
+Heart*, 3rd ed, ch. 13):
+
+> "if the veins are obstructed, pulmonary venous pressure becomes elevated. If plasma oncotic pressure
+> is exceeded, increased transudation of fluid into the pulmonary alveoli will occur; when the rate of
+> fluid accumulation exceeds the ability of lymphatic drainage to remove it, pulmonary edema results.
+> This interferes with alveolar ventilation, decreasing the Po2 to which the pulmonary arterioles are
+> exposed, with resulting pulmonary vasoconstriction."
+
+That is a closed loop, and reproducing it is the point of the model:
+
+1. Capillary pressure exceeds the plasma oncotic pressure, and fluid crosses into the alveoli.
+2. Flooded alveoli stop exchanging gas but are still perfused — an intrapulmonary shunt.
+3. The resulting alveolar hypoxia constricts the pulmonary arterioles.
+4. Constriction reduces pulmonary flow, which lowers capillary pressure and so relieves the flooding.
+
+Rudolph continues that "a balance would be established, but this could readily be upset by changes in
+pulmonary vascular resistance, such as may result with ventilation after birth or in neonates when
+assisted ventilation is altered." That instability is a clinical fact worth being able to demonstrate,
+and it falls out of the loop rather than being scripted.
+
+What a clinician sees: falling saturation and rising oxygen requirement that do not respond to more
+oxygen (because the defect is shunt, not diffusion), stiffening lungs, and — in obstructed TAPVC — a
+chest film of pulmonary venous congestion with a normal-sized heart.
+
+## 3. Inheritance
+
+```
+BaseModelClass
+└── PulmonaryEdema
+```
+
+No subclasses.
+
+## 4. Properties
+
+### Config (set in the definition JSON)
+
+| Property | Unit | Default | Description |
+|---|---|---|---|
+| `bed_left` | – | `"LL_CAP"` | Capillary compartment whose pressure drives the left lung's flooding. |
+| `bed_right` | – | `"RL_CAP"` | The same for the right lung. Per-lung, so unilateral pulmonary venous obstruction floods only its own side. |
+| `respiration` | – | `"Respiration"` | The model whose collapsed fraction this one adds to. |
+| `oncotic_base` | mmHg | `18.0` | Plasma oncotic pressure at `albumin_ref`. Same value and law as [`Interstitium`](./Interstitium.md) and [`Kidneys`](./Kidneys.md). |
+| `albumin_ref` | g/L | `25.0` | Reference albumin for that law. |
+| `sigma` | – | `0.9` | Albumin reflection coefficient of the pulmonary capillary. Higher than the systemic beds' 0.85: the lung's barrier is tighter. |
+| `safety_margin` | mmHg | `4.0` | The lung's interstitial and lymphatic reserve, as one pressure offset — how far above oncotic pressure the capillary must go before fluid reaches the *alveoli* rather than the interstitium. |
+| `fraction_max` | – | `0.6` | The most of a lung that can flood. Not 1.0: that is not survivable, and the atelectasis maths degenerates as the open fraction reaches zero. |
+| `pres_half` | mmHg | `10.0` | Excess pressure that floods half of `fraction_max`. |
+| `tau_fill` | s | `300.0` | Time constant while filling (minutes). |
+| `tau_clear` | s | `3600.0` | Time constant while clearing (hours), as lymph carries the fluid away. |
+
+### Outputs (computed each update)
+
+| Property | Unit | Default | Description |
+|---|---|---|---|
+| `fraction_left` / `_right` | – | `0` | Flooded fraction of each lung, `0 … fraction_max`. |
+| `target_left` / `_right` | – | `0` | The fraction the current pressure would eventually flood. |
+| `pres_cap_left` / `_right` | mmHg | `0` | Each lung's capillary pressure. |
+| `pres_excess_left` / `_right` | mmHg | `0` | How far that exceeds the flooding threshold. |
+| `pres_threshold` | mmHg | `0` | `sigma · oncotic_plasma + safety_margin`. |
+| `oncotic_plasma` | mmHg | `0` | Plasma oncotic pressure from the blood's own albumin. |
+
+### Set by other models
+
+None.
+
+## 5. Calculation
+
+`calc_model()` runs on its own `_update_interval` of 0.015 s — the cadence `Respiration` itself updates
+on, so there is nothing to gain from going faster. Per update, for each lung:
+
+```
+pi_plasma  = oncotic_base · albumin / albumin_ref          (albumin from the capillary blood)
+threshold  = sigma · pi_plasma + safety_margin
+excess     = max(0, Pc − threshold)
+target     = fraction_max · excess / (excess + pres_half)
+fraction  += (target − fraction) · dt / tau,   tau = tau_fill if filling else tau_clear
+```
+
+The saturating form means the fraction approaches `fraction_max` asymptotically and never overshoots
+it, and `pres_half` is a directly interpretable half-point rather than the slope of a line with a kink
+at its clamp.
+
+The oncotic term is read from the blood rather than hard-coded, using the same law as `Interstitium`
+and `Kidneys`, so **hypoalbuminaemia lowers the threshold and worsens the oedema** as it does in a
+patient.
+
+### How it writes to Respiration
+
+By **delta**, not by assignment:
+
+```
+resp.atelectasis_left += (fraction_left − previously_written_left)
+```
+
+Adding only its own change means the oedema **composes** with any other cause of non-exchanging units —
+the atelectasis of RDS, a bronchial plug — instead of erasing it, and disabling this model hands its
+own units back without disturbing the rest. `Respiration` polls the field on its own interval and
+applies the gas-side consequences (`_apply_atelectasis_gas`) and the blood-side ones
+(`apply_atelectasis_perfusion`, which is where hypoxic vasoconstriction and the shunt split live).
+
+> ⚠️ **The delta tracker must survive a reload, and it does not survive serialization.** Writing by
+> delta needs `previously_written_*`, which is a `_`-prefixed local (`_written_left` / `_written_right`)
+> and so is **not** serialized with the scenario — while `fraction_left` / `fraction_right` *are*, and
+> `Respiration.atelectasis_*` already contains them. So `init_model` adopts the definition's fractions
+> as **already written**:
+>
+> ```js
+> this._written_left = this.fraction_left;
+> this._written_right = this.fraction_right;
+> ```
+>
+> Starting the tracker at zero instead makes the first update post the whole fraction a second time,
+> doubling the oedema on every reload. This was a real bug, found by the probe: a scenario built at
+> SpO₂ 71 reloaded at 41. Any future `_`-prefixed state that mirrors a serialized output needs the
+> same treatment.
+
+> ⚠️ **Scenarios using this model must set `Respiration.atelectasis_recruitable: false`.** The
+> recruitment model (normally distributed opening and closing pressures, with hysteresis) acts on any
+> non-zero collapsed fraction and would fight a fraction written from here. That is not merely a
+> technical clash: flooded alveoli are not recruitable in that sense. PEEP redistributes alveolar
+> fluid and improves oxygenation; it does not pop a flooded unit open at an opening pressure.
+
+## 6. Factor system
+
+No factors of its own. Nothing here is a core physics parameter that interventions scale — the clinical
+levers are the pressure that drives it and, for a lesion, the obstruction upstream.
+
+## 7. Inputs and outputs
+
+**Reads:** `pres` and `solutes.albumin` from the compartments named by `bed_left` / `bed_right`.
+
+**Writes:** `atelectasis_left` / `atelectasis_right` on `Respiration`, by delta.
+
+**Read by:** the scenario probes and the UI parameter panels. Its effect reaches the patient entirely
+through `Respiration`.
+
+## 8. Assumptions and limitations
+
+- **No interstitial stage and no lung-water volume.** Real oedema fills the interstitium first, where
+  rising interstitial pressure and recruited lymph flow buffer it, and spills into the alveoli only
+  when that buffer is exhausted. This model skips to the alveolar stage and represents the entire
+  buffer as one pressure offset (`safety_margin`). There is therefore no interstitial oedema, no
+  measurable lung water, no weight gain from it, and no lymph flow — and `tau_clear` stands in for
+  lymphatic clearance rather than modelling it.
+- **Not `Interstitium`, deliberately.** [`Interstitium`](./Interstitium.md) already performs
+  albumin-driven Starling filtration with lymph drainage, and the lung is deliberately not one of its
+  filtration sites. Adding it would be wrong rather than merely risky: that model is **one well-mixed
+  pool**, and lung water is not the same compartment as peripheral oedema — a baby can drown in its
+  lungs with dry legs. The oncotic law is shared; the pool is not.
+- **Flooding is modelled as collapse.** A flooded unit and a collapsed unit are not identical: a
+  flooded one is stiffer in a different way, and its hypoxic vasoconstriction is blunted by the
+  inflammation that accompanies real oedema. Reusing the atelectasis machinery buys the dominant
+  effects — lost exchange surface, lost compliance, continued perfusion — at the cost of that detail.
+- **The time constants are assumptions.** No neonatal measurement of alveolar flooding or clearance
+  kinetics was found. Minutes to fill and hours to clear matches bedside experience and the clinical
+  course after relief of obstruction, but the numbers are not sourced and should be treated as
+  tunables, not findings.
+- **`safety_margin` is a lumped guess.** 4 mmHg over the reflected oncotic pressure puts the alveolar
+  flooding threshold at roughly 20 mmHg of capillary pressure for a normally nourished term neonate
+  (whose capillary bed runs at about 12 mmHg). It is calibrated to put the threshold in the right
+  place, not measured.
+- **Pressure only.** Permeability oedema — sepsis, meconium aspiration, the ARDS-like injuries, where
+  the barrier leaks at a normal pressure — is not represented. A `sigma` or `safety_margin` reduction
+  can fake it, but there is no inflammatory mechanism behind it.
+
+## 9. Example definition (JSON)
+
+From `model_definitions/tapvc_obstructed.json` (`model_definition.models.PulmonaryEdema`):
+
+```json
+{
+  "name": "PulmonaryEdema",
+  "model_type": "PulmonaryEdema",
+  "is_enabled": true,
+  "bed_left": "LL_CAP",
+  "bed_right": "RL_CAP",
+  "safety_margin": 4.0,
+  "fraction_max": 0.6,
+  "pres_half": 10.0,
+  "tau_fill": 300.0,
+  "tau_clear": 3600.0
+}
+```
+
+with `Respiration.atelectasis_recruitable: false` in the same definition — see the warning in §5.
+
+## 10. Usage in the scenarios
+
+Instantiated in `tapvc_obstructed`, where the obstructed vertical vein
+([`PulmonaryVenousConnection`](./PulmonaryVenousConnection.md)) raises pulmonary venous and so
+capillary pressure past the threshold. Present but quiescent in `tapvc`, whose wide channel keeps
+capillary pressure normal — carried there so the same patient can be walked into obstruction by
+narrowing the channel on the live model.
+
+It is deliberately general rather than TAPVC-specific, and is the mechanism that was missing under
+`hlhs_restrictive`, whose severe hypoxaemia comes only from reduced pulmonary flow and complete
+mixing — a left atrium at ≈ 21 mmHg makes that scenario the obvious second patient for this model,
+though it has not been added there yet.
+
+**The loop closes itself, measured.** Nothing guarantees that a model which floods the lung in
+response to a pressure, and thereby cuts the flow producing that pressure, will settle rather than
+ring. In `tapvc_obstructed` it settles: capillary pressure spiked to 39 mmHg, then came down to 24 as
+flooding and hypoxic vasoconstriction cut the flow feeding it, and target and fraction crossed without
+oscillation. The fallback design — a separate `flooded_*` fraction in `Respiration` composing with
+`atelectasis_*` instead of sharing it — was therefore not needed. At the shipped lumen the lung ends
+up 34.5 % flooded, which takes respiratory-system compliance from 3.41 to 1.97 mL/cmH₂O and the
+intrapulmonary shunt from 9 % to 33 %. See [TapvcReference](./TapvcReference.md).
+
+## 11. References
+
+- Rudolph AM. *Congenital Diseases of the Heart: Clinical–Physiological Considerations*, 3rd ed,
+  ch. 13 — the mechanism quoted in §2, the oedema/hypoxia/vasoconstriction loop, and the observation
+  that the resulting balance is easily upset by changes in pulmonary vascular resistance. Also ch. 13
+  on the association of obstructed anomalous drainage with pulmonary lymphangiectasia.
+- The oncotic law (`oncotic_base` 18 mmHg at `albumin_ref` 25 g/L) is taken unchanged from
+  [`Interstitium`](./Interstitium.md) and [`Kidneys`](./Kidneys.md); see those pages for its own
+  sourcing.
+- `sigma`, `safety_margin`, `pres_half`, `fraction_max`, `tau_fill` and `tau_clear` are **calibrated
+  assumptions, not literature values** — see §8.
+
+````
+
+### FILE: explain-engine/docs/PulmonaryVenousConnection.md
+
+````markdown
+# PulmonaryVenousConnection
+
+The abnormal channel that carries pulmonary venous blood to the systemic veins in anomalous pulmonary
+venous connection. It turns a lumen in millimetres into both a resistance and a Doppler jet velocity,
+and writes them onto the pulmonary venous resistor every step.
+
+---
+
+## 1. Summary
+
+In total anomalous pulmonary venous connection (TAPVC) the pulmonary veins never reach the left
+atrium. They meet in a confluence behind the heart and drain into the systemic venous system, so the
+entire pulmonary venous return travels down one abnormal channel. This model *is* that channel: a wide
+run plus a narrowed segment, charged a viscous (Poiseuille) and a convective (Bernoulli) pressure
+loss, reporting the jet an echocardiographer would measure.
+
+It has no opinion about where the channel goes. It drives whatever endpoints its resistor names, so the
+same class serves the supracardiac, cardiac and infracardiac types — and partial anomalous drainage.
+
+## 2. Physiology
+
+Rudolph organises the anomaly by destination — supracardiac, cardiac, infracardiac, mixed — but
+insists that what decides the patient's fate is how narrow the channel is: *"the degree of obstruction
+of the pulmonary venous trunk connecting the pulmonary veins to the systemic veins is one of the most
+important determinants of the hemodynamic effects and clinical manifestations of the anomaly."*
+
+Because all pulmonary and systemic venous blood mixes completely in the right atrium, pulmonary and
+systemic arterial saturations are equal, and arterial saturation becomes a pure read-out of Qp:Qs. The
+two faces of the lesion follow from the single number this model controls:
+
+- **A wide channel** lets pulmonary vascular resistance fall normally after birth. Qp:Qs becomes large
+  and saturation rises with it to 85–88 % (up to 92 % in older children). A comfortable blue baby with
+  pulmonary overcirculation, often undiagnosed for weeks.
+- **A narrow channel** dams the lungs. Pulmonary venous pressure rises, fluid transudates, and the
+  resulting oedema adds alveolar hypoxia to passive and reactive pulmonary arterial hypertension. Qp
+  *falls*, so saturation falls with it, and pulmonary artery pressure exceeds aortic. This is the
+  neonatal surgical emergency — and the one lesion in the duct/foramen-ovale catalogue that
+  prostaglandin does not help.
+
+What a clinician sees change when the lumen narrows: the vertical vein's Doppler velocity rises above
+about 0.5 m/s and loses its normal pulsatile pulmonary venous pattern; pulmonary venous pressure and
+the wedge pressure climb; pulmonary flow and arterial saturation fall together.
+
+In the **supracardiac type via the innominate vein** — the anatomy the `tapvc` scenarios build — the
+confluence drains through an ascending vertical vein into the left innominate vein and then the
+superior vena cava. The vertical vein is characteristically pinched where it passes between the left
+bronchus and the left pulmonary artery, which is the narrowing this model's stenosed segment stands
+for, and the site an echo lab interrogates.
+
+## 3. Inheritance
+
+```
+BaseModelClass
+└── PulmonaryVenousConnection
+```
+
+No subclasses.
+
+## 4. Properties
+
+### Config (set in the definition JSON)
+
+| Property | Unit | Default | Description |
+|---|---|---|---|
+| `resistor` | – | `"PV_LA"` | Name of the `Resistor` this model drives. The scenario re-points it at a systemic vein; this model never changes `comp_from`/`comp_to`. |
+| `inlet` | – | `"PV"` | Compartment the channel starts at (the confluence), used for viscosity and the inlet pressure. Empty = take the resistor's own resolved inlet. |
+| `diameter` | mm | `8.0` | Lumen of the unpinched channel: the confluence and the unnarrowed vertical and innominate veins. |
+| `diameter_stenosis` | mm | `8.0` | Lumen of the narrowed segment. Equal to `diameter` = unobstructed; `0` = an atretic channel. |
+| `length` | mm | `40.0` | Whole run, confluence → systemic vein. |
+| `stenosis_length` | mm | `8.0` | Length of the narrowed segment. Clamped to `length`. |
+| `discharge_coeff` | – | `0.8` | Vena-contracta area / anatomic area at the narrowest point. A pinched vein is a gradual narrowing, not a sharp-edged hole, so this sits at the high end (see [Orifice](./Orifice.md): ~0.6–0.65 sharp-edged hole, ~0.9 smooth funnel). |
+
+### Outputs (computed each step)
+
+| Property | Unit | Default | Description |
+|---|---|---|---|
+| `diameter_eff` | mm | `0` | `diameter` after its three factor layers. |
+| `diameter_stenosis_eff` | mm | `0` | `diameter_stenosis` after its factor layers, never wider than `diameter_eff`. |
+| `res` | mmHg·s/L | `0` | Viscous resistance of the whole channel. |
+| `bernoulli_b` | mmHg·s²/L² | `0` | Orifice coefficient `B = K/A_eff²` at the narrowest point. |
+| `flow` | L/s | `0` | Flow down the channel; +ve = pulmonary veins → systemic vein. |
+| `pres_in` | mmHg | `0` | Pressure at the confluence — the pulmonary venous pressure. |
+| `pres_out` | mmHg | `0` | Pressure in the receiving systemic vein. |
+| `pres_gradient` | mmHg | `0` | `pres_in − pres_out`: the obstruction's own gradient. |
+| `velocity` | m/s | `0` | Bulk mean velocity through the anatomic lumen of the narrowed segment, `Q/A`. |
+| `velocity_doppler` | m/s | `0` | Jet velocity from the Bernoulli term, `Q/A_eff` — what the probe measures. Signed by the flow. |
+| `velocity_doppler_max` / `_min` | m/s | `0` | Envelope of `velocity_doppler` over the previous beat. |
+| `pres_gradient_max` | mmHg | `0` | Peak gradient over the previous beat. |
+
+### Set by other models
+
+None. The `*_factor` layers are written by the `TaskScheduler` (user and scenario interventions) and
+`ModelScaler`; nothing else writes to this class.
+
+## 5. Calculation
+
+`calc_model()`, in order:
+
+1. **Viscosity** from the inlet compartment (`PV.viscosity`), falling back to the resistor's resolved
+   inlet, then `6.0` cP. Tracks haematocrit changes automatically.
+2. **Geometry.** `diameter_eff` and `diameter_stenosis_eff` from the factor layers (§6); the stenosis is
+   clamped so it can never exceed the channel it sits in.
+3. **Pressures and flow** read from the resistor and its endpoints *before* the resistor is rewritten,
+   so the read-outs describe the step just computed.
+4. **Atretic fast path.** `diameter_stenosis_eff ≤ 0` seals the resistor (`no_flow`, `r_for = r_back =
+   1e8`) and zeroes the velocities — a common pulmonary vein that never connected. Everything below
+   degenerates at zero lumen (fourth-power divisions, the Bernoulli square root), so it is taken
+   separately.
+5. **Viscous loss**, Hagen–Poiseuille for each segment in series:
+   `res = R(diameter, length − stenosis_length) + R(diameter_stenosis, stenosis_length)`, with
+   `R = (8·μ·L)/(π·r⁴)` in `calc_resistance`. Both a focal pinch and a channel narrowed along its whole
+   length therefore come out right.
+6. **Convective loss** at the vena contracta of the narrowest point: `bernoulli_b = orifice_b(
+   diameter_stenosis_eff, discharge_coeff)`.
+7. **Write the resistor.** The quadratic term is folded into the linear resistance as a flow-dependent
+   `B·|Q_prev|`:
+   `r_for = r_back = res + B·|Q_prev|`, `r_k = 0`.
+8. **Velocities.** `velocity_doppler = jet_velocity(B, Q)`; `velocity = Q/A` through the anatomic
+   stenosed lumen.
+9. **`_track_beat()`** latches the per-beat envelope when `Heart.ncc_ventricular` restarts.
+
+### Why the quadratic term is linearised, not given to `r_k`
+
+The engine's `Resistor` has an explicit `r_k·Q_prev²` term, and it **cannot be used here**. The explicit
+form diverges whenever the viscous resistance falls below `2·√(B·ΔP)`, and an unobstructed venous
+channel is far below it — its viscous resistance is tens of mmHg·s/L against a `B` of thousands. Folding
+`B·Q²` into the linear resistance as `B·|Q_prev|` reproduces `ΔP = res·Q + B·Q²` exactly at steady state
+and is unconditionally stable. This is the same semi-implicit linearisation [`Pda`](./Pda.md) uses, and
+for the same reason. **Keep `r_k = 0`.**
+
+## 6. Factor system
+
+`diameter` and `diameter_stenosis` each carry the three layers — `*_factor` (non-persistent),
+`*_factor_ps` (persistent, the user/scenario layer) and `*_factor_scaling_ps` — combined **additively**
+against the base in the house form `d_eff = d + (f−1)·d + (f_ps−1)·d + (f_scaling_ps−1)·d`. See
+[ARCHITECTURE §7a](./ARCHITECTURE.md). `diameter_stenosis_factor_ps` is the lever an intervention acts
+on (a stent, or relief of the obstruction); `diameter` is anatomy.
+
+Note that the lumen is **not** used raw anywhere: the resistance and the jet are both computed from the
+effective diameters, so an intervention composes with the geometry rather than fighting it.
+
+## 7. Inputs and outputs
+
+**Reads:** the `Resistor` named by `resistor` (its `flow` and resolved endpoints), the compartment named
+by `inlet` (`viscosity`, `pres`), and `Heart.ncc_ventricular` for the beat boundary.
+
+**Writes:** `r_for`, `r_back`, `r_k` and `no_flow` on its resistor. Nothing else.
+
+**Read by:** [`Doppler`](./Doppler.md), through a `jet` site sourced on `velocity_doppler`; the
+scenario probes; and the UI parameter panels.
+
+## 8. Assumptions and limitations
+
+- **No pressure recovery.** The full orifice loss is charged where a real vein gives part of it back
+  downstream, so the *effective* lumen that reproduces a patient can be smaller than the anatomic one.
+  In practice this lesion needs little of that correction — the calibration table below lands close to
+  what CTA calls a >50 % narrowing — unlike [`Coarctation`](./Coarctation.md), whose `diameter_open` is
+  4.6 mm standing for a 1.9 mm anatomic isthmus.
+- **One narrowing, not a distribution.** Rudolph describes channels "narrowed along the whole length"
+  as well as focal obstructions; `stenosis_length` spans both, but a vein with several narrowings in
+  series is represented by their combined effect, not individually.
+- **The consequences of obstruction live elsewhere.** Pulmonary oedema is
+  [`PulmonaryEdema`](./PulmonaryEdema.md)'s job and the reactive rise in pulmonary vascular resistance
+  is the pulmonary bed's. This model is only the pipe.
+- **No vein wall mechanics.** The channel is rigid: it neither distends with pressure nor collapses,
+  and it does not constrict with oxygen as ductal tissue does. A vertical vein compressed by a
+  neighbouring structure, or one that narrows as it is stretched, is outside the model.
+- **The flow is lumped.** The four pulmonary veins and the confluence are one channel, so unilateral
+  obstruction (common in mixed types) cannot be represented with a single instance.
+
+## 9. Example definition (JSON)
+
+From `model_definitions/tapvc_obstructed.json` (`model_definition.models.Tapvc`):
+
+```json
+{
+  "name": "Tapvc",
+  "model_type": "PulmonaryVenousConnection",
+  "is_enabled": true,
+  "resistor": "PV_LA",
+  "inlet": "PV",
+  "diameter": 8.0,
+  "diameter_stenosis": 2.5,
+  "length": 40.0,
+  "stenosis_length": 8.0,
+  "discharge_coeff": 0.8
+}
+```
+
+The reroute itself is not here — it is `Circulation.components.PV_LA.comp_to`, set in the definition
+before `build()` because `comp_to` is resolved into a reference during `init_model`.
+
+## 10. Usage in the scenarios
+
+Instantiated as `Tapvc` in `tapvc`, `tapvc_obstructed` and `tapvc_cardiac`, all built by
+`scripts/_make_tapvc.mjs` from the `term_neonate_72h` baseline.
+
+**`outlet` is what makes one Darling type rather than another**, and it is why the model declares it
+instead of reading the resistor's resolved `comp_to`: an object reference cannot tell anything
+downstream where the channel goes, and the heart view needs to know.
+
+| scenario | `outlet` | `length` | `diameter_stenosis` | type |
+|---|---|---|---|---|
+| `tapvc` | `VUB` (upper-body pool → SVC) | 40 mm | 8 mm | supracardiac, unobstructed |
+| `tapvc_obstructed` | `VUB` | 40 mm | **2.8 mm** | supracardiac, obstructed |
+| `tapvc_cardiac` | `RAIVCI` (the right atrium) | **12 mm** | 8 mm | cardiac, via the coronary sinus |
+
+**Length, not lumen, is what makes the cardiac type benign.** Poiseuille resistance scales with
+length, so the same 8 mm channel over 12 mm instead of 40 costs about a third of the gradient — and
+that is the whole quantitative content of Xiang's obstruction rates, which run 7/8 infracardiac,
+22/42 supracardiac and **0/13 cardiac**, in the order of how far the blood has to travel. There is no
+coronary sinus compartment in the engine and none is needed: a sinus that empties into the right
+atrium *is* a right-atrial connection as far as the circulation is concerned, and what the sinus adds
+is anatomy, which the drawings carry.
+
+The lumen is the lever for the supracardiac pair, and the ladder below is **measured on the running
+model** (72 h, duct closed, ANS on, right-ventricular `el_max` ×1.0) rather than computed:
+
+| `diameter_stenosis` | PV pressure | gradient | jet | SpO₂ | flooded |
+|---|---|---|---|---|---|
+| 8.0 mm (no stenosis) | 5.9 mmHg | 0.6 | 0.38 m/s | 78.8 % | 0 % |
+| 4.0 mm | 11.0 | 6.2 | 1.25 | 76.8 % | 2 % |
+| 3.2 mm | 16.6 | 12.5 | 1.71 | 73.1 % | 10 % |
+| **2.8 mm** *(shipped)* | **20.8** | **17.4** | **1.99** | **68.1 %** | 18 % |
+| 2.5 mm | 24.7 | 21.7 | 2.20 | 62.5 % | 22 % |
+| 2.2 mm | 28.9 | 26.5 | 2.39 | 54.2 % | 26 % |
+
+2.8 mm reproduces Rudolph Fig. 13.4 (wedge 20, saturation 65–68 %) and 2.2 mm his Fig. 13.5 (wedge 28,
+saturation 50 %). Two cautions. First, the **closed loop makes the lumen tighter than an open-loop
+calculation suggests**: the oedema the obstruction causes diverts pulmonary flow, and the falling flow
+then relieves the gradient — the self-limiting balance Rudolph describes. An earlier estimate at an
+assumed Qp put the same gradients at 3.0 and 2.5 mm. Second, the shipped obstructed patient carries
+`el_max` ×1.75, which drives more flow through the same hole, so it reads higher than this table
+(confluence 31 mmHg, gradient 29, jet 2.6 m/s, SpO₂ 69.3 %).
+
+The thresholds this lever has to straddle are Zhu 2023's operative ones: pulmonary venous obstruction
+is a **non-phasic velocity above 1.8 m/s** with an SpO₂ below 90 %, and Jinghao 2014 counted
+1.1–1.42 m/s as unobstructed after repair. The two shipped scenarios read 0.35 and 2.6 m/s.
+Full evidence, grading and validation in [TapvcReference](./TapvcReference.md).
+
+## 11. References
+
+- Rudolph AM. *Congenital Diseases of the Heart: Clinical–Physiological Considerations*, 3rd ed,
+  ch. 13. Anatomy of all four Darling types, the obstruction sites, the role of the foramen ovale and
+  the ductus arteriosus, the 85–88 % saturation of unobstructed cases, and Figures 13.3–13.5, whose
+  pressures and saturations are the obstruction ladder used above.
+- Darling RC, Rothney WB, Craig JM. *Lab Invest* 1957. The four-type classification.
+- Xiang Y, et al. *Medicine (Baltimore)* 2022;101(25):e29552, PMID 35758399. n = 70; type distribution
+  and obstruction rate per type (supracardiac 22/42, cardiac 0/13, infracardiac 7/8, mixed 1/7),
+  obstruction defined on CTA as >50 % area narrowing of the draining vein or any portal-vein drainage,
+  and the echo comparison of obstructed vs unobstructed.
+- Zhu Y, et al. *JTCVS Open* 2023;16:742–54, PMID 38204647. n = 241 neonates; the operative definition
+  of pulmonary venous obstruction (non-phasic pulmonary venous velocity > 1.8 m/s with SpO₂ < 90 %),
+  which is what the lumen lever is calibrated to straddle.
+- Jinghao Z, et al. *ScientificWorldJournal* 2014;2014:576569, PMID 25089291. n = 88 obstructed
+  neonates; the post-repair velocity band counted as unobstructed (1.1–1.42 m/s).
+- [TapvcReference](./TapvcReference.md) — the reference sets this model is validated against, the
+  measured ladder above, and the limitations of the two scenarios that use it.
+- [`Orifice`](./Orifice.md) for the Bernoulli coefficient and the jet velocity, and [`Pda`](./Pda.md)
+  for the semi-implicit linearisation this model reuses.
+
+````
+
 ### FILE: explain-engine/docs/README.md
 
 ```markdown
@@ -12067,6 +12582,7 @@ The reusable physical primitives every component model is built from.
 | [Shunts](./Shunts.md) | Intracardiac/extracardiac shunts (foramen ovale, VSD, intrapulmonary). |
 | [Pda](./Pda.md) | Ductus arteriosus: viscous (cone) + Bernoulli resistance on `AAR_DA`, drug-modulated diameter, Doppler velocity envelope. |
 | [Coarctation](./Coarctation.md) | Juxtaductal coarctation shelf: ductal tissue narrowing the aortic isthmus as the duct constricts, writing a Poiseuille penalty onto `AD`. |
+| [PulmonaryVenousConnection](./PulmonaryVenousConnection.md) | The anomalous pulmonary venous channel of TAPVC: a lumen in mm turned into a Poiseuille + Bernoulli resistance on the re-pointed `PV_LA`, with the vertical vein's Doppler jet. |
 | [Placenta](./Placenta.md) | **Fetal** placenta: cord, villous circulation and exchange with a fixed maternal pool. |
 | [MaternalPlacenta](./MaternalPlacenta.md) | **Maternal** intervillous-space bed / spiral-artery perfusion. *(experimental)* |
 | [Uterus](./Uterus.md) | Uterine circulation + pregnancy adaptation + contractions/labor (IUP waveform, MVU). *(experimental)* |
@@ -12102,6 +12618,7 @@ The reusable physical primitives every component model is built from.
 | [Apnea](./Apnea.md) | Apnea of prematurity: episodic ventilation suppression (central/obstructive/mixed) → emergent desaturation + hypoxic bradycardia. |
 | [Respiration](./Respiration.md) | Respiratory coordinator: lung, chest-wall, airway and exchange levers, series dead space, atelectasis (recruitment, resorption). |
 | [Surfactant](./Surfactant.md) | Dynamic RDS alveolar recruitment/derecruitment with hysteresis + surfactant therapy. |
+| [PulmonaryEdema](./PulmonaryEdema.md) | Alveolar flooding from pulmonary capillary pressure: a Starling threshold on the blood's own albumin, flooding a fraction of each lung that it hands to Respiration's atelectasis machinery. |
 
 ## Devices (`device_models/`)
 
@@ -12159,6 +12676,7 @@ Not tied to a single class — physiology/clinical background and scenario-build
 | [HlhsReference](./HlhsReference.md) | Textbook targets and the validated values for `hlhs`: stable 48 h HLHS (mitral + aortic atresia) on PGE1, generated by `scripts/_make_hlhs.mjs`. |
 | [TofReference](./TofReference.md) | Literature reference values for tetralogy of Fallot at 72 h in four grades (pink, moderate, severe on PGE1, pulmonary atresia), built on Rudolph ch 14, with the matching JSONs for validating `tof_pink`, `tof`, `tof_severe`, `tof_pa`. |
 | [CoarctationReference](./CoarctationReference.md) | Literature reference values for aortic arch obstruction at 72 h, built on Rudolph ch 12 and Hysko 2023: one patient at three duct states (wide on PGE1, restricted, closed), with the matching JSONs for validating `coarctation` and `iaa`. |
+| [TapvcReference](./TapvcReference.md) | Literature reference values for TAPVC at 72 h, built on Xiang 2022, Zhu 2023, Jinghao 2014 and Rudolph ch 13: three patients across two Darling types — supracardiac at two vertical-vein lumens (wide and obstructed) and cardiac via the coronary sinus — with the obstruction ladder, the duct manoeuvre that makes PGE1 the wrong drug, and the matching JSONs for validating `tapvc`, `tapvc_obstructed` and `tapvc_cardiac`. |
 | [chd_duct_fo_dependent](./chd_duct_fo_dependent.md) | Duct- & foramen-ovale-dependent CHD taxonomy, lesion catalog, engine-lever mapping, build roadmap, bibliography. |
 
 ```
@@ -14365,7 +14883,7 @@ The `probe_*.mjs` scripts, grouped by what they verify:
 | **Ventricular interaction** | `probe_septum.mjs`, `probe_septum_gain.mjs`, `probe_septum_slinker.mjs` | The interventricular septum ([Septum](./Septum.md)): with/without comparison under a PVR rise (LVO, LV EDV, EF, eccentricity index, atrial shunt); right-to-left and left-to-right cross-talk gains in systole and diastole; direct vs series interaction under PA banding. |
 | **PDA / CDH** | `probe_pda.mjs`, `probe_pda_ramp.mjs`, `probe_cdh.mjs` | PDA Doppler envelope classification; ductal Doppler features over a slow opening ramp; congenital diaphragmatic hernia phenotypes. |
 | **Echo Doppler** | `probe_doppler.mjs` | Read-outs at every site of the [Doppler](./Doppler.md) probe next to published values; `--duct MM` holds the duct at a size |
-| **CHD family** | `probe_as.mjs`, `probe_coarc.mjs`, `probe_dtga.mjs`, `probe_hlhs.mjs`, `probe_paivs.mjs`, `probe_pavsd.mjs`, `probe_ps.mjs`, `probe_ta.mjs`, `probe_tapvc.mjs`, `probe_tof.mjs` | Duct/FO-dependent congenital heart disease scenarios (aortic stenosis, coarctation, d-TGA, HLHS, PA-IVS, PA-VSD, pulmonary stenosis, tricuspid atresia, TAPVC, tetralogy of Fallot). The ToF family (`tof_pink`, `tof`, `tof_severe`, `tof_pa`) is validated against its reference sets with `probe_term_reference.mjs <key> --ref scripts/reference/<key>.json` (incl. the duct-closure test); `probe_tof.mjs` remains a quick look. |
+| **CHD family** | `probe_as.mjs`, `probe_coarc.mjs`, `probe_dtga.mjs`, `probe_hlhs.mjs`, `probe_paivs.mjs`, `probe_pavsd.mjs`, `probe_ps.mjs`, `probe_ta.mjs`, `probe_tapvc.mjs`, `probe_tof.mjs` | Duct/FO-dependent congenital heart disease scenarios (aortic stenosis, coarctation, d-TGA, HLHS, PA-IVS, PA-VSD, pulmonary stenosis, tricuspid atresia, TAPVC, tetralogy of Fallot). Three families are validated against literature reference sets with `probe_term_reference.mjs <key> --ref scripts/reference/<key>.json`, each adding its own lesion read-outs and its own duct manoeuvre: ToF (`tof_pink`, `tof`, `tof_severe`, `tof_pa`, with the duct-closure test), the arch obstructions (`coarctation`, `iaa`, with the three-state wide/restricted/closed pass) and TAPVC (`tapvc`, `tapvc_obstructed`, with a duct-**opening** pass — that lesion ships its duct closed and opening it must make the saturation worse). The matching `probe_*.mjs` remain quick looks. |
 
 > Every probe defaults to `term_neonate_72h`. `probe_pge1` (it needs a duct-dependent lesion) has no shipped scenario to run on. `probe_tune` takes the scenario first: `probe_tune.mjs term_neonate_72h --map 50 --co x0.8`. Check the script's `Usage:` header.
 
@@ -14383,6 +14901,489 @@ The remaining `scripts/*.mjs` support calibration, scenario authoring, and stead
 | **Shared internals** | `_harness.mjs`, `_probe.mjs`, `_serialize_state.mjs`, `resolve-extensionless.mjs` | `createEngine`; `measureVitals`/`RANGES`/`selectProfile`/`flagOf`; the `serializeState` baker; the ESM `.js`-retry resolve hook. |
 
 For the calibration math these tools drive, see [Calibrator](./Calibrator.md); for the signals the probes read, see [Monitor](./Monitor.md); for the message envelope they all speak, see [ARCHITECTURE](./ARCHITECTURE.md).
+
+````
+
+### FILE: explain-engine/docs/TapvcReference.md
+
+````markdown
+# TAPVC at 72 h: literature reference values
+
+Reference values for validating three scenarios built from `term_neonate_72h`: a term neonate of
+3.545 kg at 72 h postnatal age, in an incubator, in room air, breathing spontaneously, on no
+prostaglandin.
+
+| Scenario | Darling type | Channel | Route | Duct | ASD | Reference set |
+|---|---|---|---|---|---|---|
+| `tapvc` | I, supracardiac | wide (8 mm) | 40 mm, to the innominate vein | closed | 8.0 mm | [`tapvc.json`](../scripts/reference/tapvc.json) |
+| `tapvc_obstructed` | I, supracardiac | **2.8 mm** | 40 mm, pinched at the left bronchus | closed | 7.0 mm | [`tapvc_obstructed.json`](../scripts/reference/tapvc_obstructed.json) |
+| `tapvc_cardiac` | II, cardiac | wide (8 mm) | **12 mm**, to the coronary sinus | closed | 9.0 mm | [`tapvc_cardiac.json`](../scripts/reference/tapvc_cardiac.json) |
+
+All three are **the same patient**, differing only in where the pulmonary veins go and how far they
+have to travel to get there. Everything else — weight, age, blood, lungs, heart — is identical, so
+the set is a controlled comparison and most of what any one of them says is said by contrast with the
+others.
+
+| | `tapvc` | `tapvc_obstructed` | `tapvc_cardiac` |
+|---|---|---|---|
+| confluence pressure | 5.9 mmHg | **31.1** | **3.3** |
+| gradient / jet | 0.6 mmHg / 0.35 m/s | **29 / 2.6** | 0.7 / 1.27 |
+| SpO₂ | 78.8 % | **71.3 %** | **82.0 %** |
+| **SVC saturation** | **81 %** | **81 %** | **65 %** |
+| SVC flow | ~295 mL/kg/min | ~293 | **83** |
+| mean PA / mean systemic | 0.47 | **1.05** | 0.38 |
+| flooded lung | 0 % | **34.5 %** | 0 % |
+
+Two of those rows are the bedside discriminators. **The caval saturation and flow separate the types**:
+a supracardiac connection pours the whole pulmonary venous return into the superior cava, which runs
+oxygenated at three to four times normal flow — the dilated cava that gives the snowman heart on the
+chest film — while a cardiac connection empties into the atrium and leaves the cava entirely normal,
+65 % and 83 mL/kg/min. **The gradient separates obstructed from not**, and only the supracardiac
+patient has one.
+
+Each JSON has one entry per variable, in the same format as
+[`term_neonate_72h.json`](../scripts/reference/term_neonate_72h.json) (value, range, method, age,
+sources, grade, model read-out). Regenerate both with:
+
+```bash
+python3 scripts/reference/_build_tapvc_reference.py
+```
+
+and validate with
+
+```bash
+node scripts/probe_term_reference.mjs tapvc            --ref scripts/reference/tapvc.json
+node scripts/probe_term_reference.mjs tapvc_obstructed --ref scripts/reference/tapvc_obstructed.json
+```
+
+**Grades**
+- **A**: primary data from neonates with this lesion (Xiang 2022, Zhu 2023, Jinghao 2014)
+- **B**: Rudolph's catheter figures, or mixed-age data with the lesion
+- **C**: derived, interpolated, or borrowed from `term_neonate_72h`
+- **`-`**: reference only — no numeric target exists, the probe prints the model value without a
+  verdict
+
+Compiled 2026-12-22 from a PubMed search and from Rudolph's *Congenital Diseases of the Heart*
+(chapter 13, "Anomalous pulmonary venous connections", kept out of the repository).
+
+---
+
+## Why this lesion needed its own read-outs
+
+In every other scenario in the repository the left atrium is the lung's downstream chamber, so mean
+left atrial pressure **is** the wedge pressure and the two move together. In total anomalous
+pulmonary venous connection they are disconnected:
+
+| | normal heart | TAPVC |
+|---|---|---|
+| `pv_pres` (the confluence) | the pressure the lung drains against | **still** the pressure the lung drains against |
+| `pawp` (mean LA) | the same number, one small resistance away | a *filling* pressure on the far side of an obligatory shunt |
+| difference | a fraction of 1 mmHg | **33 mmHg** in `tapvc_obstructed` |
+
+A set that tested only `pawp` would report a normal left atrium in a baby drowning in its own
+pulmonary oedema — which is exactly the clinical trap. The left-sided pressures are innocent and
+the lesion is upstream of them. The probe therefore measures the confluence pressure, the gradient
+across the channel, its jet velocity and flow, and the difference between confluence and atrium, and
+`docs/PulmonaryVenousConnection.md` describes the model that produces them.
+
+The second reason is that **SpO₂ in this lesion is not an oxygenation read-out at all**. With
+complete right-atrial admixture, arterial and pulmonary arterial saturations are equal and the
+number is arithmetic on Qp:Qs. Every saturation row here is a statement about pulmonary blood
+flow, and in both patients it moves for a reason a clinician's reflex gets backwards.
+
+## The obstruction ladder
+
+The lumen is the lever, and it was walked before the scenario was fixed. Measured at 72 h, duct
+closed, ANS on, right ventricular `el_max` ×1.0:
+
+| lumen (mm) | SpO₂ (%) | PV pressure | gradient | jet (m/s) | Qp:Qs | flooded | PAP/MAP |
+|---|---|---|---|---|---|---|---|
+| 8.0 | 78.8 | 5.9 | 0.6 | 0.38 | 1.09 | 0 % | 26/56 |
+| 4.0 | 76.8 | 11.0 | 6.2 | 1.25 | 1.04 | 2 % | 31/55 |
+| 3.2 | 73.1 | 16.6 | 12.5 | 1.71 | 0.95 | 10 % | 31/51 |
+| **2.8** | **68.1** | **20.8** | **17.4** | **1.99** | 0.83 | 18 % | 36/53 |
+| 2.5 | 62.5 | 24.7 | 21.7 | 2.20 | 0.71 | 22 % | 41/53 |
+| 2.2 | 54.2 | 28.9 | 26.5 | 2.39 | 0.60 | 26 % | 37/48 |
+
+Two rungs of this ladder are Rudolph's own figures, which is what fixes the shipped value:
+
+- **Fig. 13.4** — wedge 20 mmHg, aortic saturation 65–68 % → **2.8 mm**
+- **Fig. 13.5** — wedge 28 mmHg, aortic saturation 50 % (his most severe figure) → ~2.2 mm
+
+2.8 mm was chosen, by the user, because it is the state a baby actually *presents* in: severe but
+survivable, with a jet near 2 m/s. Narrowing further walks the same patient to Fig. 13.5; widening
+it relieves the obstruction. Note that the lumen is **tighter than an open-loop calculation
+suggests**, because the oedema it causes diverts pulmonary flow and the falling flow then relieves
+the gradient — the self-limiting balance Rudolph describes.
+
+On the shipped patient (`el_max` ×1.75, see below) the same 2.8 mm reads SpO₂ 69.3 %, confluence
+31 mmHg, gradient 29, jet 2.6 m/s. The ladder above is at ×1.0; the pressure-loaded ventricle drives
+more flow through the same hole, which raises both the pressure and the gradient.
+
+This model needs **no effective-versus-anatomic fudge** of the kind `Coarctation.diameter_open`
+carries (4.6 mm standing for a 1.9 mm isthmus). A 2.8 mm lumen in an 8 mm channel is an 88 % area
+reduction, which satisfies Xiang's CTA criterion of > 50 % by a wide margin, and it is the lumen CTA
+would measure.
+
+## Suprasystemic pulmonary pressure cannot be had from resistance
+
+The obstructed patient has to reach a pulmonary artery pressure at or above systemic — Rudolph: "if
+there is no communication between the ventricles or between the aorta and pulmonary artery,
+pressure in the pulmonary artery often exceeds that in the aorta". The obvious lever is pulmonary
+vascular resistance, and **it does not work**. Measured, PVR ×2 left the mean pulmonary artery
+pressure at 36.8 mmHg against 36.4 and merely stole flow to the systemic side (Qp:Qs 0.83 → 0.69),
+*lowering* the pulmonary venous pressure and the oedema with it.
+
+The reason is structural and worth remembering for any future lesion of this shape. The two circuits
+hang off a **shared right atrium** and are driven by two separate pumps, so this is not a parallel
+resistance network: a tighter pulmonary bed makes the right ventricle do *less* work rather than
+generate more pressure. What raised the pressure was a pressure-loaded right ventricle, `el_max`
+×1.75, which is the value at which the pulmonary artery pressure just crosses aortic ("often
+exceeds", not hugely exceeds) and the gradient lands on Fig. 13.5's wedge. The published evidence
+for that choice is Xiang's right-to-left ventricular **wall thickness** ratio, 1.55 ± 0.45
+obstructed against 1.41 ± 0.34 unobstructed — a difference that did not reach significance
+(p = .167), so it supports the *direction* of the modelling choice without licensing its magnitude.
+The magnitude was set by `pap_map` instead.
+
+Raising `el_max` further keeps lifting the pressure and, counter-intuitively, the **saturation**: a
+stronger ventricle drives more flow through the obstruction, so Qp:Qs rises with the gradient.
+
+## What the evidence actually is
+
+Three neonatal cohorts carry these sets, and they measure almost disjoint things.
+
+**Xiang 2022** (n = 70, *Medicine* 101:e29552) is the only paper that contrasts obstructed with
+unobstructed TAPVC, and nearly every grade-A row comes from its Table 2 — eleven echo parameters as
+mean ± SD for each group. It gives **no pressures and no saturations**. Its obstruction rates by
+type are the cleanest published: 22/42 supracardiac (52 %), 0/13 cardiac, 7/8 infracardiac (88 %),
+1/7 mixed, χ² p < .001.
+
+**Zhu 2023** (n = 241 neonates, *JTCVS Open* 16:742–54) is the largest neonatal series and the only
+source for saturation, blood gases and lactate — as medians with IQR. Critically, it also supplies
+the two **operative definitions** this set is built around:
+
+- pulmonary venous obstruction = SpO₂ < 90 % **with** a *non-phasic* pulmonary venous velocity
+  > 1.8 m/s;
+- a pulmonary hypertensive crisis = mean pulmonary artery / mean systemic arterial pressure **> 1**.
+
+Both are thresholds the two patients straddle (jet 0.35 vs 2.61 m/s; ratio 0.47 vs 1.05), which is
+what makes `pvc_v` and `pap_map` the load-bearing rows rather than my own arithmetic. Zhu also
+records an atrial septal defect in **241 of 241**, a duct in 66.8 %, and a restrictive communication
+(< 3 mm) in 29.9 % — a second lesion these scenarios deliberately do *not* carry.
+
+**Jinghao 2014** (n = 88, *ScientificWorldJournal* 2014:576569) is the only all-obstructed
+saturation range: 71–89 %, median 79. Its "± 20 %" beside that median is not a usable SD; use the
+range. Its post-repair velocities are the other half of the Doppler threshold — 1.1–1.42 m/s counted
+as unobstructed, and above 1.6 m/s sent the patient back on bypass.
+
+**Rudolph ch. 13** carries everything the cohorts do not: the pulmonary venous and wedge pressures
+(Figs 13.3–13.5), the 85–88 % saturation of the unobstructed connection, the 30–40/15–20 mmHg
+pulmonary artery pressure, and the duct argument below. Graded B throughout.
+
+## A selection bias the rows have to respect
+
+All three cohorts are **operative series of babies who reached a surgical centre**. Median age at
+admission: Zhu 12 days, Jinghao 16, Xiang 23. Zhu says so outright — "more critically ill newborns
+may die before referral" — and his own account of severe obstruction is that those babies "present
+with severe hypoxemia and low cardiac output that are unresponsive to the targeted medical
+therapies".
+
+The patients this engine builds are **72 hours old**, and the obstructed one was deliberately
+anchored on Rudolph's catheterised cases, which sit at the severe end. So where a cohort median and
+Rudolph disagree they are not in conflict: they describe different survivors, and the rows say
+which. The practical consequence is a rule for anyone maintaining these sets:
+
+> Do not retune the patient to a cohort median that its own age excludes it from.
+
+The `spo2` row in `tapvc_obstructed` is written accordingly: mean 79 (Jinghao's median), **low 65**
+(Rudolph's catheterised 65–68 % at a wedge of 20), high 89 (Jinghao's upper). That range is the
+union of two honestly different populations and is stated as such, rather than narrowed to whichever
+one the model happens to match.
+
+## What is missing
+
+No usable source exists, in either state, for:
+
+- **Pre-operative pulmonary artery pressure.** None of the three cohorts reports one, and Rudolph
+  prints no numbers for the supracardiac obstructed neonate. The testable form of the claim is
+  `pap_map` against Zhu's crisis definition; `pap_s`, `pap_d` and `pap_m` are reference-only in the
+  obstructed set for exactly this reason.
+- **Any quantity of lung water.** Zhu records "worsening pulmonary oedema" as a trigger for
+  emergency surgery and Jinghao counts it among the complications; neither measures it. `flooded`
+  is therefore reference-graded in both sets and its bound is a statement of *direction*, not a
+  calibrated target.
+- **Central venous pressure**, cardiac output, Qp:Qs as a measured figure, haemoglobin, heart rate,
+  respiratory rate, lung compliance, and any renal or hepatic value.
+- **An absolute vertical-vein diameter.** Only Xiang's > 50 % area criterion exists, which is a
+  ratio, not a lumen.
+- **Paired pre/post-ductal saturations.** Complete mixing makes them equal in principle, and the
+  model reads 69.8/69.5, but no series publishes the pair.
+
+## Acceptance tests the literature can support
+
+In rough order of how much they tell us:
+
+1. **The two patients straddle 1.8 m/s** at the vertical vein (Zhu's obstruction threshold) and
+   **straddle 1.0** on the PA/systemic pressure ratio (his crisis threshold). ✅ 0.35 / 2.61 and
+   0.47 / 1.05.
+2. **The confluence pressure is high while the left atrium is normal or low.** ✅ 31.1 against
+   −2.5 mmHg, a 33.6 mmHg difference. This is the diagnosis, and it is the reason the engine needed
+   a separate confluence pressure at all: a model that drove oedema from left atrial pressure would
+   read this patient as having none.
+3. **The atrial shunt is obligatory, right-to-left, and equals the whole left ventricular output.**
+   ✅ 195 against an LVO of 197 mL/kg/min, the difference being the coronary return.
+4. **Opening the duct makes the saturation worse.** ✅ 69.3 → 67.7 %, with Qp:Qs 1.08 → 1.02 and the
+   pressure ratio capped at 1.01. See the next section.
+5. **The anomalous channel carries the entire pulmonary venous return.** ✅ 213 mL/kg/min against a
+   right ventricular output of 216 — if it did not, the reroute would have leaked.
+6. **Lung compliance falls with the flooding.** ✅ 1.97 against 3.41 mL/cmH₂O unobstructed, and the
+   intrapulmonary shunt rises from 9 % to 33 %.
+7. **The superior caval vein is dilated, high-flow and oxygenated.** ✅ 293–296 mL/kg/min against a
+   healthy 83, carrying pulmonary venous blood.
+8. **The pulmonary artery velocity is *lower* when obstructed** — Xiang's best single discriminator
+   (AUC 0.841, cut-off 1.11 m/s, 88.5 % sensitive). ✗ **The model reverses it**: 0.88 m/s obstructed
+   against 0.77 unobstructed. The obstructed value is almost exactly his (0.89 ± 0.32); the
+   unobstructed one is far below his 1.68 ± 1.08, and for the reason the final section gives — his
+   unobstructed babies have a large pulmonary flow outgrowing the pulmonary artery, which he calls a
+   functional pulmonary artery stenosis, and ours does not. This is a fourth consequence of the same
+   Qp:Qs shortfall, not a separate one. It is the only acceptance test on this list that fails
+   outright, and the pair of velocities should not be used to teach the discriminator until the
+   unobstructed patient's pulmonary flow is right.
+
+## The duct manoeuvre, and why PGE1 is the wrong drug
+
+This is the lesson these two scenarios exist for, and it runs **opposite to every other entry in the
+duct/foramen catalogue**. TAPVC is foramen-ovale-dependent, not duct-dependent. Rudolph's argument:
+while the duct is wide it caps pulmonary artery pressure at systemic and shunts right-to-left, which
+*lowers* pulmonary flow and pulmonary venous pressure — **less oedema, worse hypoxaemia**. Closing
+it raises Qp and improves saturation while aggravating the oedema. Xiang's clinical counterpart is
+that a duct "can alleviate the pulmonary hypertension and provide more blood flow for systemic
+circulation", and that he found one in 21/30 obstructed babies against 10/40 unobstructed
+(p < .001), flowing right-to-left or bidirectionally in 26 of 31.
+
+`tapvc_obstructed` therefore ships with the duct **closed**, which is the harder and more
+instructive state, and the reference set declares `duct_open_rel: 1.0`. A set carrying
+`*_duct_open` rows makes `probe_term_reference.mjs` open the duct, settle and re-measure — the
+mirror of the arch sets' `_restricted` / `_closed` pass.
+
+Measured:
+
+| | duct closed | duct wide open |
+|---|---|---|
+| SpO₂ | 69.3 % | **67.7 %** ✅ falls |
+| Qp:Qs | 1.08 | **1.02** ✅ falls |
+| mean PA / mean systemic | 1.05 | **1.01** ✅ capped at systemic |
+| confluence pressure | 31.1 mmHg | 30.4 ✗ barely moves |
+| flooded fraction | 34.5 % | **36.9 %** ✗ wrong direction |
+
+**Half the arc reproduces, and it is the half that carries the teaching point.** The saturation
+falls when the duct opens and the pulmonary pressure is capped at systemic, so a learner can be
+shown directly why prostaglandin is the wrong drug here. The oedema half does not: the duct carries
+only about −13 mL/kg/min, because the pulmonary artery pressure is only just suprasystemic and there
+is almost no gradient to drive a decompressing shunt. Closing that gap would need a markedly more
+suprasystemic right ventricle, which would cost the agreement on `pap_map`.
+
+## The left heart that does not differentiate
+
+Three of Xiang's findings fail together, and they are **one** shortfall rather than three. The probe
+flags `mv_e` as `lim` in both sets and carries the explanation on the row; `lv_sv_ml` and `lv_ef`
+read inside his (wide) SDs and so flag `ok`, but they are flat where the paper finds a difference.
+
+| row | obstructed ref | model | unobstructed ref | model |
+|---|---|---|---|---|
+| `lv_sv_ml` | 2.97 ± 1.63 mL | 5.78 | 5.67 ± 3.96 mL | 5.90 |
+| `lv_ef` | 76.1 ± 10.1 % | 65.9 | 68.8 ± 9.2 % | 65.8 |
+| `mv_e` | 0.92 ± 0.16 m/s | 0.55 | 1.01 ± 0.13 m/s | 0.44 |
+
+The cause is a single chain. Xiang's obstructed group has a **7.21 mm** atrial communication against
+**9.98 mm** unobstructed — a 38 % drop in area — and that is what starves the left ventricle:
+smaller defect, less filling, smaller stroke volume, lower mitral E, and a *higher* ejection
+fraction as a small chamber compensates. (That the sicker baby measures *better* is the second of the
+two counter-intuitive findings this build set out to reproduce.) The two scenarios ship **7.0 and
+8.0 mm**, a 23 % drop, and on top of that Rudolph's small left heart was deliberately left behind the
+generator's `--small-left-heart` flag — reduced LA/LV unstressed volume and raised `el_min`.
+
+So both modelled ventricles read a stroke volume near 5.8 mL and an ejection fraction near 66 %, and
+the obstructed one is not the small hyperdynamic ventricle the echo describes. **This is the one half
+of the brief that measurement did not deliver.** Closing it means shipping the published ASD pair and
+turning the small-left-heart flag on, then re-reading `pap_map` and `spo2`, which both depend on
+atrial flow. It is a bounded piece of work, not a modelling obstacle.
+
+Two related rows are reference-only because the engine cannot express them at all: `lv_fs`
+(fractional shortening is a minor-axis *dimension* change and `HeartChamber` carries volumes — the
+sphere assumption under-reads it badly, mapping a 63 % ejection fraction to a 28 % FS against a real
+36 %) and `rt_lt` (wall thickness). `rd_ld` is a deliberate **surrogate**: the ratio of the cube
+roots of the end-diastolic volumes, which is far less distorted than FS because the same assumption
+is applied to both chambers and cancels. It reads about 1.07 in the healthy term baby and 1.13 here,
+against Xiang's 1.55–1.63 — so the model's right heart is real but less dilated than the echo
+describes.
+
+## Two rows that measurement rewrote
+
+Both were derived from prose, and both were replaced when the model contradicted them. They are
+recorded here because the *reason* is more informative than the row would have been.
+
+**`qp_qs` in the obstructed set is now reference-only.** Zhu's physiology — "increased pulmonary
+vascular resistance and decreased pulmonary blood flow" — invites a bound at or below 1. The model
+reads **1.08 against 1.15** unobstructed, with pulmonary flow of 213 against 218 mL/kg/min: it falls
+only slightly. The reason is the same structural fact as the PVR section above. Pulmonary flow in
+this anatomy is set by **how much the atrial septum passes to the left ventricle**, not by the
+pulmonary bed, so a venous dam upstream of the capillaries barely moves it. What the dam does
+instead is flood the lung — intrapulmonary shunt 33 % against 9 %. **So this patient desaturates by
+a different route from the textbook one: not less pulmonary flow, but pulmonary flow that no longer
+picks up oxygen.** Both routes are real in obstructed TAPVC; this build travels the second.
+
+**`pap_s` in the unobstructed set had its upper bound widened** from Rudolph's 40 to **47**, the
+healthy term baby's own P95 (36 ± 6.48 in `term_neonate_72h`). The model reads 41.4, and scoring
+that as abnormal would mean calling a pressure *inside the healthy newborn distribution*
+pathological because a textbook wrote a round number. Rudolph's figures are a typical range, not a
+percentile. What the row can still exclude is pressure at or above systemic, and `pap_map` does that
+properly.
+
+## Three read-outs that lie in this anatomy
+
+Worth knowing before trusting any panel on these patients.
+
+**`SvO2` is not mixed venous.** The Monitor samples it in the pulmonary artery, which here carries
+the same fully mixed blood as the aorta — so it reads **at or above** SaO₂ (70.5 against 69.3) while
+oxygen delivery is poor. It is worse in the supracardiac form than in most, because the vertical
+vein delivers oxygenated blood into the upper-body venous pool, so even the superior caval sample is
+contaminated; Rudolph discusses the same streaming problem. The honest venous value is the probe's
+`svo2_ven` cross-check, the inferior caval return weighted by tricuspid flow.
+
+**Central venous pressure runs about 3 mmHg too low** (−1.6 mmHg), and mean left atrial pressure with
+it (−2.5). The *mechanism* is right even though the magnitude overshoots: the dam sequesters roughly
+22 mL in the pulmonary circuit (pulmonary venous volume 15.9 → 31.6 mL, arterial 11.8 → 18.1,
+capillary 2.3 → 4.4) and takes about 10 mL out of the systemic veins — some **8 % of the circulating
+volume**. Rudolph does describe a low right atrial pressure in obstructed connections. This is
+documented rather than retuned, because the fix would be to soften systemic venous compliance, which
+is calibrated against the healthy baby and shared by every other scenario in the repository.
+
+**`aa_v` and `mv_e` sit against a pre-existing engine-wide valve-Doppler offset**, not a TAPVC
+finding: the healthy term 72 h baby reads the same 1.68 m/s aortic peak (against a published
+neonatal 1.0–1.3) and the same 0.59 m/s mitral E with an E/A of 0.86 (against Jain's 1.1).
+`probe_doppler.mjs term_neonate_72h` prints both comparisons itself. Part of the gap is also Xiang's
+denominator — his cohort spans 1 day to 5 years and both velocities rise with age.
+
+## Length, not lumen: why the cardiac type cannot obstruct
+
+Xiang's obstruction rates fall in one order, and it is not the order of lumen size:
+
+| Darling type | obstructed | draining channel |
+|---|---|---|
+| III infracardiac | 7/8 (88 %) | longest — through the diaphragm into the portal vein |
+| I supracardiac | 22/42 (52 %) | long — up the mediastinum, across the left pulmonary artery |
+| IV mixed | 1/7 (14 %) | — |
+| **II cardiac** | **0/13 (0 %)** | **shortest — along the atrioventricular groove** |
+
+Xiang states the rule outright: *the longer the draining vein connecting to the right atrium, the
+higher the incidence of obstruction; the infracardiac and cardiac types have the longest and shortest
+drainage vein respectively.* Poiseuille resistance is proportional to length, so the model reproduces
+this without being told to — `tapvc_cardiac` carries the **same 8 mm lumen** as `tapvc` over **12 mm
+instead of 40**, and that alone takes the confluence pressure from 5.9 to 3.3 mmHg. The engine has no
+mechanism by which the cardiac type *could* obstruct at a normal lumen, which is the right answer.
+
+This is why the set ships no obstructed cardiac patient. A restrictive coronary sinus ostium is
+described, but it is rare, and a scenario shipped for it would misrepresent a type whose defining
+epidemiological fact is that none of thirteen consecutive cases obstructed.
+
+**A second effect of the route, found by measurement rather than looked for.** Holding everything else
+identical and changing only the destination:
+
+| `outlet` | SpO₂ | Qp:Qs | foramen flow |
+|---|---|---|---|
+| `RAIVCI` (the atrium) | **82.3 %** | 1.13 | **293 mL/kg/min** |
+| `SVC` | 80.9 % | 1.08 | 175 |
+| `VUB` (upper-body pool) | 80.6 % | 1.08 | 160 |
+
+Draining into the atrium puts the pulmonary venous return *at* the foramen, with no compliant
+compartment between: the obligatory shunt is nearly twice as efficient, more of it reaches the left
+ventricle, and the saturation is better for it. Draining into a systemic vein puts one or two
+compartments of resistance in the way first. So the cardiac type is the mildest form twice over —
+once because its channel is short, and again because its mouth is where the shunt needs it. Both
+effects are the same quantity, distance from lung to foramen, which is the physiological content of
+the Darling classification.
+
+## Why the drainage goes to `VUB`, not `SVC`
+
+The Basel figure the animated heart follows routes the vertical vein through the **innominate
+(brachiocephalic) vein**, which collects the head and arm return *before* emptying into the superior
+caval vein. The anatomically faithful target is therefore `VUB`, the upper-body venous pool
+(wired `VUB → SVC`), so that pulmonary venous blood mixes with upper-body venous return exactly
+where it does in the drawing. Both destinations were built and compared:
+
+| destination | SaO₂ | SVC flow |
+|---|---|---|
+| `SVC` | 70.0 % | 86 mL/kg/min |
+| **`VUB`** | 69.6 % | **297 mL/kg/min** |
+
+Mixing is complete in the right atrium either way, so the systemic saturation barely differs. The
+caval flow does, by three to four fold — and a dilated, high-flow, bright-red superior caval vein
+**is** the diagnostic sign of supracardiac TAPVC. Reading it as normal would be falsely reassuring,
+so `VUB` was kept. This is also why `svc` is a reference-only row: a borrowed healthy range would be
+nonsense here.
+
+## Cautions for scenario design
+
+**The oedema loop closes itself, and that was not guaranteed.** `PulmonaryEdema` writes
+`Respiration.atelectasis_left/right`, which `recruit_atelectasis` also writes, so the scenarios set
+`atelectasis_recruitable: false`. Measured, there is no oscillation: the capillary pressure spiked
+to 39 mmHg, then settled to 24 as flooding and hypoxic vasoconstriction cut the flow feeding it, and
+target and fraction crossed without ringing. The fallback plan — a separate `flooded_*` fraction in
+`Respiration` composing with `atelectasis_*` — was not needed.
+
+**The obstructed patient hyperventilates, and does not stop.** It reads a respiratory rate of 62 and
+a pCO₂ of 37, below Zhu's cohort median of 41.4 — and that is the right physiology for *early*
+obstructed TAPVC, in which tachypnoea is the cardinal sign and hypocapnia the expected gas.
+Hypercapnia arrives only as the baby fatigues, and **the engine has no fatigue**. A quarter of Zhu's
+neonates were mechanically ventilated and many of the rest were tiring after a fortnight of distress,
+which is a different point on the same illness. Do not read a rising pCO₂ out of this model.
+
+**`etco2` is unbounded on purpose** in the obstructed set. Flooded alveoli widen the
+arterial-to-end-tidal gap, so the healthy relation between that row and `pco2` does not hold; the
+model reads 22.6 against an arterial 37.4, and the difference should be read as dead space rather
+than scored.
+
+**The unobstructed patient is a 72-hour-old, not a textbook infant.** It reads SpO₂ 79 % and Qp:Qs
+1.15 where Rudolph describes 85–88 % and a large pulmonary flow. The arithmetic is self-consistent —
+with complete admixture, a pulmonary venous saturation of 98 and a mixed venous of 60 give 80 % at
+Qp:Qs 1.1 — and the difference is **age**. Rudolph's figures belong to infants weeks old, in whom
+pulmonary vascular resistance has fallen far enough for the right ventricle to recirculate two to
+four times the systemic output; Xiang found that **67 % of unobstructed cases present after the
+neonatal period** for exactly that reason. Two levers would close it and both are deliberately not
+pulled: a lower PVR, which would misrepresent a 3-day-old, and the small left heart.
+
+This one shortfall reaches four rows, which is worth seeing in one place before deciding whether to
+chase it: `spo2` (79 against 85–88 %), `qp_qs` (1.15 against "large"), `pa_v` (0.77 against 1.68 —
+reversing the between-group direction, acceptance test 8) and, through the atrial communication,
+the left-heart group above. They are all the same statement: **this engine's 72-hour-old pulmonary
+bed does not let the right ventricle recirculate two to four times the systemic output, so every
+consequence of a large Qp is absent.** If the unobstructed patient is ever retuned, those four rows
+move together and should be re-read together.
+
+---
+
+## Sources
+
+The full citation, DOI, PMID and reasoning for every number is carried in the `sources` block and the
+per-row `notes` of each JSON. The backbone references are:
+
+- **Xiang Y, Peng Y, Gan Q, Qiu J, Jin K.** Echocardiographic evaluation of total anomalous pulmonary
+  venous connection. *Medicine* 2022;101(25):e29552. PMID 35758399. DOI 10.1097/MD.0000000000029552.
+- **Zhu Y et al.** Surgical repair of neonatal total anomalous pulmonary venous connection: a single
+  institutional experience with 241 cases. *JTCVS Open* 2023;16:742–54. PMID 38204647.
+  DOI 10.1016/j.xjon.2023.07.021.
+- **Jinghao Z et al.** The research on operation of obstructed total anomalous pulmonary venous
+  connection in neonates. *ScientificWorldJournal* 2014;2014:576569. PMID 25089291.
+  DOI 10.1155/2014/576569.
+- **Rudolph AM.** *Congenital Diseases of the Heart: Clinical-Physiological Considerations*, 3rd ed,
+  2009, ch. 13.
+- **`scripts/reference/term_neonate_72h.json`** — the healthy term baby these patients are built
+  from ([TermNeonateReference](./TermNeonateReference.md)).
+
+See also [PulmonaryVenousConnection](./PulmonaryVenousConnection.md) (the channel model),
+[PulmonaryEdema](./PulmonaryEdema.md) (the flooding model) and
+[chd_duct_fo_dependent](./chd_duct_fo_dependent.md) §D1 (this lesion's place in the catalogue).
 
 ````
 
@@ -17006,7 +18007,7 @@ The unifying teaching concept is the **balanced parallel circulation**. In a duc
 For each lesion: the **dependency**, the **mechanism**, and the **engine levers** that reproduce it. All cited engine identifiers were verified against the current tree:
 
 - Ductus → `Pda` model, resistor `AAR_DA` wired `AAR → PA`, levers `diameter_relative` / `length` / `discharge_coeff` (bidirectional; see [`Pda.js`](../component_models/Pda.js) and [`docs/Pda.md`](./Pda.md) if present).
-- Foramen ovale → `Shunts.diameter_fo` (LA↔RA via the split resistors `LA_RAIVCI` / `LA_RASVC`, with flap-valve asymmetry `fo_lr_factor`); restrictive/intact = `diameter_fo → 0`.
+- Foramen ovale → `Shunts.diameter_fo` (LA↔RA via the split resistors `LA_RAIVCI` / `LA_RASVC`, with flap-valve asymmetry `fo_lr_factor`); restrictive/intact = `diameter_fo → 0`. **`fo_lr_factor` is 1.0 in every shipped postnatal scenario.** Entries below written before 2026-11 describe it as "the baseline 25"; that was the old flap value and the number is stale wherever it appears — the lesions that need an easy R→L shunt get it from the pressure difference, not from the flap.
 - VSD → `Shunts.diameter_vsd` (LV↔RV). Intrapulmonary shunt → `Shunts.ips_res`. See [`Shunts.js`](../component_models/Shunts.js).
 - Valves are `HeartValve`s (a `Resistor` subclass) in `Heart.components`: `LA_LV` (mitral), `RV_PA` (pulmonary), `LV_AA` (aortic). The **tricuspid is split** into two resistors `RAIVCI_RV` + `RASVC_RV` (there is no single `RA_RV` valve model — `RA_RV` is only a diagram connector grouping the two). **Atresia** = `no_flow: true`; **stenosis** = narrow the opening, `open_frac` < 1 (set on both halves of the tricuspid), or a smaller `diameter` for a hypoplastic annulus; **regurgitation** = `a_min_frac` > 0. See [HeartValve](./HeartValve.md).
 - **TGA outflow tracts are pre-wired but disabled** in `term_neonate_72h.json`: `RV_AA` (RV→AA, `is_enabled: false`) and `LV_PA` (LV→PA, `is_enabled: false`), alongside the normal `RV_PA` and `LV_AA`.
@@ -17017,7 +18018,7 @@ In these lesions the right-heart outflow to the lungs is obstructed or absent, s
 
 - **A1 — Pulmonary atresia with intact ventricular septum (PA-IVS).** *Also FO-dependent.* The RV outflow is blind; lungs are fed only by the PDA, and all systemic venous return must cross the foramen ovale right→left to reach the left heart. RV and tricuspid valve are hypoplastic; ~10% have an RV-dependent coronary circulation, the key risk modifier (Chikkabyrappa 2018 [#9]; Jaggers AATS consensus 2025 [#10]).
   *Engine:* `RV_PA.no_flow = true`; `Pda.diameter_relative > 0`; `Shunts.diameter_fo > 0` (R→L); RV hypoplasia via `Heart.components.RV` `el_min`↑ / `u_vol`. **Fully buildable.**
-  **✅ BUILT** as `pa_ivs` (validator `probe_paivs.mjs`). Calibrated: **zero antegrade flow** (atretic `RV_PA`), the **duct is the sole pulmonary supply** (≈ 590 mL/min, aorta→PA L→R), a **suprasystemic hypertensive blind RV** (peak ≈ 70 mmHg) that decompresses only through a restrictive **tricuspid-regurgitation jet** (≈ 500 mL/min — its single outlet), and an **obligate R→L FO** (≈ 500 mL/min = the whole systemic venous return) feeding the LV-only output → cyanosis (SpO₂ ≈ 74%, pO₂ ≈ 32 mmHg), MAP preserved at 50. Levers: `RV_PA.no_flow` (atresia, not stenosis — contrast `critical_ps`), `diameter_vsd: 0` (intact septum), RV hypoplasia (`el_min: 2500`, `u_vol: 0.002`), **tricuspid regurgitation** (`RAIVCI_RV`/`RASVC_RV` `no_back_flow: false`, `r_back: 5000` — a restrictive r_back lets the blind RV pressurize to suprasystemic levels yet stay volume-stable; free TR leaves it flaccid at ~12 mmHg, no TR traps volume), `diameter_fo: 6` (left at baseline `fo_lr_factor: 25` — R→L easy), `Pda.diameter_relative: 1.0`. Left heart structurally normal → no engine change. RV-dependent coronary circulation (sinusoids, ~10% of cases) not modeled.
+  **✅ BUILT** as `pa_ivs` (validator `probe_paivs.mjs`). Calibrated: **zero antegrade flow** (atretic `RV_PA`), the **duct is the sole pulmonary supply** (≈ 590 mL/min, aorta→PA L→R), a **suprasystemic hypertensive blind RV** (peak ≈ 70 mmHg) that decompresses only through a restrictive **tricuspid-regurgitation jet** (≈ 500 mL/min — its single outlet), and an **obligate R→L FO** (≈ 500 mL/min = the whole systemic venous return) feeding the LV-only output → cyanosis (SpO₂ ≈ 74%, pO₂ ≈ 32 mmHg), MAP preserved at 50. Levers: `RV_PA.no_flow` (atresia, not stenosis — contrast `critical_ps`), `diameter_vsd: 0` (intact septum), RV hypoplasia (`el_min: 2500`, `u_vol: 0.002`), **tricuspid regurgitation** (`RAIVCI_RV`/`RASVC_RV` `no_back_flow: false`, `r_back: 5000` — a restrictive r_back lets the blind RV pressurize to suprasystemic levels yet stay volume-stable; free TR leaves it flaccid at ~12 mmHg, no TR traps volume), `diameter_fo: 6` (baseline `fo_lr_factor` — R→L easy), `Pda.diameter_relative: 1.0`. Left heart structurally normal → no engine change. RV-dependent coronary circulation (sinusoids, ~10% of cases) not modeled.
 
 - **A2 — Pulmonary atresia with VSD.** Lungs fed by the PDA and/or major aortopulmonary collateral arteries (MAPCAs). With a VSD the RV decompresses into the LV/aorta (Soquet 2019 [#11]; Presnell 2015 [#12]).
   *Engine:* `RV_PA.no_flow = true`; `Shunts.diameter_vsd > 0`; `Pda` open. **Buildable without MAPCAs** — collateral vessels are not modelable (see [limitations](#3-engine-lever-summary--limitations)).
@@ -17025,11 +18026,11 @@ In these lesions the right-heart outflow to the lungs is obstructed or absent, s
 
 - **A3 — Critical pulmonary stenosis.** Severe but not complete RVOT obstruction; duct-dependent when critical. A right→left atrial "pop-off" across the FO offloads the pressured RA (Latson 2001 [#13]; Aggarwal 2018 [#14]).
   *Engine:* `RV_PA.r_for`↑ (stenosis, keep some antegrade flow); `Pda` open; `Shunts.diameter_fo` for the atrial pop-off. **Fully buildable.**
-  **✅ BUILT** as `critical_ps` (validator `probe_ps.mjs`). Calibrated: **suprasystemic, pressure-loaded RV** (peak ≈ 110 mmHg) with an 84 mmHg trans-valvular gradient and a low post-stenotic PA; antegrade flow is a trickle (≈ 180 mL/min) while the **duct supplies the majority of pulmonary flow** (≈ 310 mL/min, aorta→PA L→R — close it and pulmonary flow halves); a **right→left FO pop-off** (≈ 340 mL/min) drives cyanosis (SpO₂ ≈ 77%, pO₂ ≈ 33 mmHg), systemic MAP preserved. Levers: `RV_PA.r_for: 8000` (patent — not atretic), `Heart.cont_factor_right: 0.6` (the pressure-loaded RV beginning to fail — keeps the peak realistic and deepens the pop-off), `Pda.diameter_relative: 0.7`, `diameter_fo: 5`. *Note:* the FO is left at the baseline `fo_lr_factor: 25` — its fetal-flap asymmetry already makes R→L easy, exactly the direction this lesion needs (contrast HLHS/TGA, which need `fo_lr_factor ≈ 1`). Left heart structurally normal → no engine change. *Modeling caveat:* the linear-resistance valve + time-varying-elastance RV trade peak pressure against antegrade flow, so the realistic peak comes via a mildly failing RV rather than a 200 mmHg hypercontractile one.
+  **✅ BUILT** as `critical_ps` (validator `probe_ps.mjs`). Calibrated: **suprasystemic, pressure-loaded RV** (peak ≈ 110 mmHg) with an 84 mmHg trans-valvular gradient and a low post-stenotic PA; antegrade flow is a trickle (≈ 180 mL/min) while the **duct supplies the majority of pulmonary flow** (≈ 310 mL/min, aorta→PA L→R — close it and pulmonary flow halves); a **right→left FO pop-off** (≈ 340 mL/min) drives cyanosis (SpO₂ ≈ 77%, pO₂ ≈ 33 mmHg), systemic MAP preserved. Levers: `RV_PA.r_for: 8000` (patent — not atretic), `Heart.cont_factor_right: 0.6` (the pressure-loaded RV beginning to fail — keeps the peak realistic and deepens the pop-off), `Pda.diameter_relative: 0.7`, `diameter_fo: 5`. *Note:* the FO is left at the baseline `fo_lr_factor` — R→L is the direction this lesion needs. Left heart structurally normal → no engine change. *Modeling caveat:* the linear-resistance valve + time-varying-elastance RV trade peak pressure against antegrade flow, so the realistic peak comes via a mildly failing RV rather than a 200 mmHg hypercontractile one.
 
 - **A4 — Tricuspid atresia (with pulmonary stenosis/atresia).** *Also FO-dependent.* The tricuspid valve is absent, so **all** systemic venous return is obligated right→left across the FO into the LA; the functionally single LV then supplies the body, while pulmonary flow comes via a VSD and/or the duct (Sumal 2020 [#15]). A restrictive atrial septum is poorly tolerated.
   *Engine:* `RA_RV.no_flow = true`; `Shunts.diameter_fo` (obligate R→L); `Shunts.diameter_vsd`; RV hypoplasia; `Pda` if pulmonary atresia / severe PS. **Buildable** (functionally single LV).
-  **✅ BUILT** as `tricuspid_atresia` (type Ib — normally related great arteries, restrictive VSD + pulmonary stenosis, the cyanotic reduced-pulmonary-flow form) (validator `probe_ta.mjs`). Calibrated: **obligate FO R→L** (≈ 500 mL/min = the whole systemic venous return), the **single LV** as the only pump (CO ≈ 0.78 L/min), pulmonary flow reaching the lungs only via the **VSD→RV→PA route** (≈ 465 mL/min — the hypoplastic RV acts as a conduit, so VSD flow ≈ antegrade Qp) **supplemented duct-dependently** (duct L→R ≈ 300 mL/min; closing the duct drops SpO₂ 80→74%), cyanosis (SpO₂ ≈ 80%, pO₂ ≈ 35 mmHg), MAP 49 / PAP 33. Levers: the split tricuspid `RAIVCI_RV` + `RASVC_RV` `no_flow` (atresia), RV hypoplasia (`el_min: 2200`, `u_vol: 0.0025`, VSD-fed), `diameter_fo: 6` (baseline `fo_lr_factor: 25` → R→L easy), `diameter_vsd: 2` (restrictive) + `RV_PA.r_for: 800` (pulmonary stenosis) + `Pda.diameter_relative: 0.8`. Left heart normal → no engine change (single LV uses the normal cycle path). Cross-listed as a Category-D (FO-dependent) teaching case.
+  **✅ BUILT** as `tricuspid_atresia` (type Ib — normally related great arteries, restrictive VSD + pulmonary stenosis, the cyanotic reduced-pulmonary-flow form) (validator `probe_ta.mjs`). Calibrated: **obligate FO R→L** (≈ 500 mL/min = the whole systemic venous return), the **single LV** as the only pump (CO ≈ 0.78 L/min), pulmonary flow reaching the lungs only via the **VSD→RV→PA route** (≈ 465 mL/min — the hypoplastic RV acts as a conduit, so VSD flow ≈ antegrade Qp) **supplemented duct-dependently** (duct L→R ≈ 300 mL/min; closing the duct drops SpO₂ 80→74%), cyanosis (SpO₂ ≈ 80%, pO₂ ≈ 35 mmHg), MAP 49 / PAP 33. Levers: the split tricuspid `RAIVCI_RV` + `RASVC_RV` `no_flow` (atresia), RV hypoplasia (`el_min: 2200`, `u_vol: 0.0025`, VSD-fed), `diameter_fo: 6` (baseline `fo_lr_factor`), `diameter_vsd: 2` (restrictive) + `RV_PA.r_for: 800` (pulmonary stenosis) + `Pda.diameter_relative: 0.8`. Left heart normal → no engine change (single LV uses the normal cycle path). Cross-listed as a Category-D (FO-dependent) teaching case.
 
 - **A5 — Tetralogy of Fallot with pulmonary atresia / severe RVOT obstruction.** Large VSD with an overriding aorta; in the pulmonary-atresia form, pulmonary flow is duct- (±MAPCA-) dependent (Miller AATS consensus 2022 [#18]; Bailliard 2009 [#19]).
   *Engine:* large `Shunts.diameter_vsd`; an RVOT orifice on `RV_PA` (`r_k`, or `no_flow` for atresia); `Pda`; the aortic override via the pre-wired `RV_AA` valve (RV→AA) enabled alongside `LV_AA`.
@@ -17055,7 +18056,7 @@ Here the left-heart outflow to the body is obstructed or absent, so systemic per
   *Engine:* `LV_AA.no_flow` or severe `r_for`↑ + LV hypoplasia (reuse the `cdh_lv_dysfunction` LV levers: `Heart.cont_factor_left`, LV `el_min` / `u_vol`); `LA_LV.no_flow` or high `r_for` (mitral atresia/stenosis); `Shunts.diameter_fo` L→R; `Pda` carrying R→L (PA→AAR; the `AAR_DA` resistor is bidirectional). The *restrictive/intact-septum* variant (`diameter_fo → 0`) is a high-value teaching toggle.
   **✅ BUILT** as `hlhs` (mitral + aortic atresia → LV fully excluded) (validator `probe_hlhs.mjs`). Calibrated single-RV parallel circulation: RV output ≈ 1.2 L/min split **Qp:Qs ≈ 1.7** (mild pulmonary over-circulation, the typical balance), systemic Qs ≈ 0.46 L/min via the duct (PA→aorta, R→L), **retrograde aortic-arch and coronary perfusion** (AAR→AA), obligate FO L→R ≈ 0.75 L/min, moderate cyanosis (SpO₂ ≈ 78%, pO₂ ≈ 34 mmHg), PAP > MAP (RV is the systemic pump). Levers: mitral+aortic atresia, `diameter_fo: 6` / `fo_lr_factor: 1`, `Pda.diameter_relative: 1.0` with a fat 4 mm duct, hypoplastic AA (`u_vol ×0.6`, `el_base ×1.4`), **pulmonary arteriolar resistance ×2 to balance Qp:Qs** (at baseline PVR the lungs steal the output → Qp:Qs ≈ 3.5, systemic hypoperfusion — itself a teaching failure mode). A second engine generalization was needed: `Heart.calc_model` now derives the cardiac cycle from the ventricular activation window when the LV has *no* outflow (aortic atresia → both `LV_AA` and `LV_PA` disabled), so the single-RV physiology keeps a valid cycle (and `HeartFunction` inputs); identity for any heart with a working LV outflow (normal, TGA, tricuspid atresia, PA-IVS).
   **2026-11-10: rebuilt on the current engine** as `hlhs` (48 h, PGE1, stable) by `scripts/_make_hlhs.mjs`; the archived build above was on the old engine. Changes: a 7 mm duct (4 mm was restrictive), the hypertrophied systemic RV (`el_max` ×3), PVR ×2.5. See [HlhsReference](./HlhsReference.md). `hlhs_restrictive` is not rebuilt yet.
-  **✅ Restrictive/intact-septum variant BUILT** as `hlhs_restrictive` (same builder, only the atrial lever differs: `diameter_fo: 1`). The atrial communication is too small to pass the whole pulmonary venous return, so the LA cannot decompress: **LA pressure rises to ≈ 21 mmHg** (vs 4.5 open — a ≈ 19 mmHg trans-septal gradient = severe pulmonary venous hypertension), the obligate shunt is choked (≈ 420 vs 750 mL/min), single-RV preload/output fall (≈ 0.8 vs 1.2 L/min), and hypoxaemia is severe (**SpO₂ ≈ 64%, pO₂ ≈ 28 mmHg, pH ≈ 7.30**) — the lethal emergency needing immediate atrial decompression (balloon/blade septostomy or stenting). It remains a stable steady state because the septum is restrictive, not fully intact (`diameter_fo → 0` would trap the LA entirely and collapse). Alveolar oedema is not separately modeled — the hypoxaemia arises from the reduced pulmonary flow + obligatory mixing.
+  **✅ Restrictive/intact-septum variant BUILT** as `hlhs_restrictive` (same builder, only the atrial lever differs: `diameter_fo: 1`). The atrial communication is too small to pass the whole pulmonary venous return, so the LA cannot decompress: **LA pressure rises to ≈ 21 mmHg** (vs 4.5 open — a ≈ 19 mmHg trans-septal gradient = severe pulmonary venous hypertension), the obligate shunt is choked (≈ 420 vs 750 mL/min), single-RV preload/output fall (≈ 0.8 vs 1.2 L/min), and hypoxaemia is severe (**SpO₂ ≈ 64%, pO₂ ≈ 28 mmHg, pH ≈ 7.30**) — the lethal emergency needing immediate atrial decompression (balloon/blade septostomy or stenting). It remains a stable steady state because the septum is restrictive, not fully intact (`diameter_fo → 0` would trap the LA entirely and collapse). *Alveolar oedema is now modellable:* [PulmonaryEdema](./PulmonaryEdema.md), built for D1 (TAPVC) in 2026-12, floods a fraction of each lung whenever pulmonary capillary pressure crosses the plasma oncotic threshold, and `hlhs_restrictive` — with a left atrium at ≈ 21 mmHg — is the obvious second patient for it. **It is not yet added to this scenario**, so as it ships the hypoxaemia still arises only from the reduced pulmonary flow plus obligatory mixing; adding the model and re-validating would be a small, self-contained job.
 
 - **B2 — Critical aortic stenosis.** The LV cannot eject across the valve, so systemic perfusion becomes duct-dependent; high LV wall stress impairs coronary perfusion and drives LV dysfunction (Affolter 2014 [#24]).
   *Engine:* `LV_AA.r_for`↑; LV strain via the existing `HeartFunction` load-induced contractility model; `Pda` open. **Fully buildable.**
@@ -17103,8 +18104,43 @@ Here the left-heart outflow to the body is obstructed or absent, so systemic per
 These lesions depend on an **obligatory atrial-level shunt**; a restrictive or intact atrial septum turns them into an emergency.
 
 - **D1 — Total anomalous pulmonary venous connection (TAPVC), especially obstructed.** The pulmonary veins drain to the systemic venous side instead of the LA, so an obligatory right→left atrial shunt across the FO is the only way to fill the left heart. The obstructed form presents with severe cyanosis and low output, is **unresponsive to prostaglandin**, and is one of the few true neonatal cardiac-surgical emergencies (Ross 2017 [#36]; Vanderlaan 2018 [#37]; Campbell 2022 [#38]).
-  *Engine:* reroute the pulmonary venous return (`PV_LA`) so it enters the right side, adding the anomalous connection with high `r_for` for the obstructed variant; `Shunts.diameter_fo` obligate R→L. **Buildable with a pulmonary-venous rewire.**
-  **✅ BUILT** as `tapvc` (unobstructed) + `tapvc_obstructed` (validator `probe_tapvc.mjs`). The reroute is **JSON-only**: `PV_LA.comp_to: "SVC"` (the pulmonary veins drain to the SVC — supracardiac, the commonest type). *Diagram:* the `PV_LA` connector is re-pointed PV→SVC ("vertical vein"), so the animation shows the anomalous drainage and an LA fed only across the foramen ovale. PV keeps its ring position; since the SVC is off the ring, the path renders as a curved chord across the diagram interior, drawn `arc_flip` so it bends up over the pulmonary side rather than down over the upper-body nodes (a straight one would lie on top of the FO chord). `PV_LA` is a free-standing Resistor (the `LA` HeartChamber doesn't adopt it), so its `comp_to` *and* `r_for` set directly — the channel `r_for` is the obstruction lever. The FO is opened (`diameter_fo: 6`, baseline `fo_lr_factor: 25` → R→L easy) to carry the obligate shunt that fills the *entire* left heart; the duct stays closed (TAPVC is FO-dependent, not duct-dependent → PGE1-unresponsive). Calibrated (re-tuned 2026-10-01 for the merged RA, `diameter_fo: 8`) — **unobstructed** (`PV_LA.r_for: 335`): full mixing in the RA, normal PV pressure ≈ 10 mmHg, CO ≈ 0.58 L/min, mild cyanosis (SpO₂ ≈ 85%, pO₂ ≈ 40). Before the merge the split RA confined pulmonary venous return to `RASVC` and streamed it toward the FO, which is how the earlier SpO₂ ≈ 87 arose. With true complete mixing, ≈ 85 is the closest the levers reach without dropping PV pressure below normal. **Obstructed** (`PV_LA.r_for: 4600`): **pulmonary venous hypertension** (PV pressure ≈ 36 mmHg, vs a near-normal LA — the pathology is upstream, not in the left atrium), secondary **suprasystemic PAP** (≈ 51 ≥ MAP), low output (CO ≈ 0.43 L/min, MAP ≈ 44), severe cyanosis (SpO₂ ≈ 73%, pO₂ ≈ 31) — the surgical emergency. Alveolar oedema not separately modeled (the hypoxaemia arises from the reduced pulmonary flow + complete mixing).
+  *Engine:* reroute the pulmonary venous return (`PV_LA`) so it enters the right side, and narrow the anomalous channel for the obstructed variant; `Shunts.diameter_fo` obligate R→L. **Buildable with a pulmonary-venous rewire.** (Originally written as "high `r_for`"; the lever is now a lumen in mm — see the rebuild below.)
+  **✅ REBUILT 2026-12-22 on the current engine** as `tapvc` (supracardiac, unobstructed) + `tapvc_obstructed` + `tapvc_cardiac` (Darling type II, via the coronary sinus), by `scripts/_make_tapvc.mjs`, from the calibrated `term_neonate_72h` baseline (3.545 kg, 72 h, duct closed, room air, no PGE1). Validated against literature reference sets — see **[TapvcReference](./TapvcReference.md)** for the evidence, the obstruction ladder and the limitations; `probe_tapvc.mjs` remains a quick look. The archived 2026-10 build below is **superseded**: it predates dynamic valves, septal interaction, valve timing, the Doppler device, the animated heart and the reference-driven workflow, and its numbers are not trustworthy.
+
+  *Anatomy — Darling type I supracardiac, via the innominate vein,* following the Basel figure `030_2` per the house rule that chd-diagrams.com is the only source for lesion anatomy: confluence behind the left atrium → left vertical vein → left innominate vein → right SVC. The reroute is still **JSON-only** (`PV_LA` is a free-standing Resistor; the `LA` HeartChamber does not adopt it), but the destination is now **`PV_LA.comp_to: "VUB"`**, the upper-body venous pool, *not* `SVC` — the innominate vein collects the head and arm return before reaching the cava, and mixing there is what makes the caval flow read abnormally (297 vs 86 mL/kg/min; saturations are identical either way). A dilated, high-flow, oxygenated SVC is the diagnostic sign of this anatomy.
+
+  *Two new models,* because `r_for` is the wrong lever for a lesion whose whole clinical language is a lumen and a jet:
+  - **[PulmonaryVenousConnection](./PulmonaryVenousConnection.md)** (`Tapvc` in the definitions) owns the re-pointed `PV_LA` and turns a **lumen in mm** into a Poiseuille + Bernoulli resistance plus a Doppler jet, as `Pda`/`Coarctation`/`Shunts` do. Unlike `Coarctation.diameter_open` it needs no effective-vs-anatomic fudge: the lumen it is given is the lumen CTA would measure. A `pvc` Doppler site reads its velocity.
+  - **[PulmonaryEdema](./PulmonaryEdema.md)** closes the gap listed below for years: pulmonary capillary pressure above the plasma oncotic threshold floods a fraction of each lung, which it hands to `Respiration`'s atelectasis machinery (`atelectasis_recruitable: false`, so the recruiter does not fight it). Deliberately **general**, not part of the TAPVC class — mitral stenosis, cor triatriatum and restrictive-septum HLHS need the same thing.
+
+  *Levers.* `Tapvc.diameter_stenosis` is the obstruction (8.0 mm = none, 2.8 mm shipped), `Shunts.diameter_fo` 8.0 / 7.0 mm (Xiang's measured ASD pair is 9.98 / 7.21), `fo_lr_factor: 1`, `diameter_vsd: 0`, duct closed in **both** (TAPVC is FO-dependent, not duct-dependent → PGE1-unresponsive). The obstructed patient additionally carries a pressure-loaded RV, `el_max` ×1.75. Rudolph's small left heart is available but **off**, behind `--small-left-heart`.
+
+  | | unobstructed | obstructed |
+  |---|---|---|
+  | vertical vein lumen | 8.0 mm | **2.8 mm** (88 % area reduction) |
+  | confluence (PV) pressure | 6.0 mmHg | **31.1** |
+  | mean LA pressure | 1.2 | **−2.5** — the pathology is upstream, not in the atrium |
+  | gradient / jet | 0.7 mmHg / 0.35 m/s | **29 mmHg / 2.6 m/s** |
+  | SpO₂ | 79.3 % | **69.3 %** |
+  | Qp:Qs | 1.15 | 1.08 |
+  | flooded lung / intrapulmonary shunt | 0 % / 9 % | **34.5 % / 33 %** |
+  | lung compliance | 3.41 mL/cmH₂O | **1.97** |
+  | mean PA / mean systemic | 0.47 | **1.05** — suprasystemic |
+  | atrial shunt (R→L) | 190 mL/kg/min | 195 — equals the whole LV output |
+
+  *The cardiac type* (`tapvc_cardiac`, Basel `030_4`) is the same patient connected the other way: the confluence empties through a dilated **coronary sinus** into the right atrium, `PV_LA.comp_to: "RAIVCI"`, over **12 mm instead of 40**. Same complete mixing, same obligate atrial shunt, none of the dam — confluence pressure 3.3 mmHg, gradient 0.7, SpO₂ 82.0, PAP 20.5, no oedema. **Length, not lumen, is what makes it benign:** Poiseuille resistance scales with length, and Xiang's obstruction rates fall in exactly that order (7/8 infracardiac, 22/42 supracardiac, **0/13 cardiac** — he states the rule himself). So it ships with no obstructed variant, and the engine has no mechanism by which it could obstruct at a normal lumen, which is the right answer. There is no coronary sinus compartment and none is needed: a sinus emptying into the right atrium IS a right-atrial connection as far as the circulation is concerned. **Two bedside discriminators fall out of it.** The caval vein is NORMAL — SVC saturation 65 % against the supracardiac patients' 81 %, flow 83 against ~295 mL/kg/min: no dilated oxygenated cava, no snowman on the film. And draining into the atrium rather than a systemic vein puts the pulmonary blood *at* the foramen, so the obligatory shunt is nearly twice as efficient (293 against 160 mL/kg/min with everything else held identical) and the saturation is better for it. Both effects are the same quantity — distance from lung to foramen — which is the physiological content of the Darling classification. The channel model now declares its `outlet` for this reason: it is what makes one type rather than another, and a resolved object reference cannot tell the heart view where the blood goes.
+
+  *Three findings worth carrying forward.* (1) **Suprasystemic PA pressure cannot be had from resistance here.** PVR ×2 left the pressure at 36.8 vs 36.4 mmHg and merely stole flow to the systemic side: the two circuits hang off a shared RA and are driven by separate pumps, so a tighter pulmonary bed makes the RV do *less* work. It took `el_max` ×1.75. (2) **The obstructed patient desaturates through the flooded lung, not through a fall in Qp** — pulmonary flow is set by what the atrial septum passes, not by the pulmonary bed, so Qp:Qs falls only 1.15 → 1.08 while the intrapulmonary shunt goes 9 % → 33 %. Both routes are real; this build travels the second. (3) **The duct manoeuvre half-passes.** Opening the duct drops SpO₂ 69.3 → 67.7 % and caps PA at systemic (1.05 → 1.01) — Rudolph's teaching point, and the reason PGE1 is wrong — but it does *not* relieve the oedema (34.5 → 36.9 %), because the duct carries only ≈ −13 mL/kg/min with PA pressure barely suprasystemic. The reference set runs this as a `*_duct_open` pass, the mirror of the arch sets' `_restricted`/`_closed`.
+
+  *Known shortfalls,* all documented row-by-row rather than tuned away: the unobstructed baby reads SpO₂ 79 % against Rudolph's 85–88 % because at 72 h PVR has not fallen far enough for a large Qp (four rows move together — `spo2`, `qp_qs`, `pa_v` and the left-heart group); Xiang's three left-heart findings (smaller SV, higher EF, lower mitral E when obstructed) are flat, because the shipped ASD pair is 7.0/8.0 rather than his 7.21/9.98 and the small left heart is off; CVP runs ≈ 3 mmHg low because the dam sequesters ≈ 8 % of the circulating volume; and `SvO2` is **not mixed venous** in this anatomy — the PA carries the same fully mixed blood as the aorta, so it reads at or above SaO₂.
+
+  *Diagram:* the `PV_LA` connector is re-pointed PV→VUB and labelled "VERTICAL VEIN". PV keeps its ring position; since VUB is off the ring the path renders as a chord across the diagram interior, with its caption moved to 0.22 along the path because the vertical-vein and foramen chords cross. The duct is hidden (closed in both).
+
+  <details><summary>Archived: the 2026-10 build on the old engine (superseded)</summary>
+
+  Reroute `PV_LA.comp_to: "SVC"`, the channel resistance set as a raw `r_for`, the FO at `diameter_fo: 8` with `fo_lr_factor` then believed to be 25. **Unobstructed** (`r_for: 335`): PV pressure ≈ 10 mmHg, CO ≈ 0.58 L/min, SpO₂ ≈ 85 %, pO₂ ≈ 40. **Obstructed** (`r_for: 4600`): PV pressure ≈ 36 mmHg, PAP ≈ 51 ≥ MAP, CO ≈ 0.43 L/min, MAP ≈ 44, SpO₂ ≈ 73 %, pO₂ ≈ 31. Alveolar oedema was not modelled at all, so that build's hypoxaemia came only from reduced pulmonary flow plus complete mixing. The scenario files went into the 2026-10-20 frozen-scenarios archive.
+
+  </details>
 
 > Cross-listed: **A1 (PA-IVS)**, **A4 (tricuspid atresia)**, and the **B1 (HLHS) restrictive-septum variant** are equally FO-dependent and double as Category-D teaching cases.
 
@@ -17130,7 +18166,7 @@ These lesions depend on an **obligatory atrial-level shunt**; a restrictive or i
 **Needs minor rewiring (JSON, possibly one small helper):**
 
 - ~~**Descending-aorta ductal path (B3 coarctation, B4 IAA).**~~ **RESOLVED — the wiring is JSON-only.** Re-point the duct with `Pda.components.AAR_DA.comp_from: "AD"` (the `Pda` model drives whatever endpoints its resistor names). The isthmus lever is `Circulation.components.AD.r_for` (coarctation) / `AD.no_flow` (IAA), because the `AD` BloodVessel adopts its same-named input resistor `AAR_AD` and overwrites it each step. Both `coarctation` and `iaa` are built this way. **But the wiring was not the whole problem:** coarctation also needed a new component model, [`Coarctation`](./Coarctation.md), because a *fixed* isthmus resistance reproduces the clinical arc backwards — an open duct steals left-to-right through the isthmus, so closing it lowers the gradient. The shelf is ductal tissue and must be driven by the duct. IAA needs no such model (the arch is simply absent), but it does need pulmonary resistance as its lower-body lever (see B4).
-- ~~**Anomalous pulmonary venous drainage (D1 TAPVC).**~~ **RESOLVED — JSON-only.** `PV_LA.comp_to: "SVC"` (free-standing resistor; the `LA` chamber doesn't adopt it, so `comp_to` and `r_for` both set directly). Built as `tapvc` / `tapvc_obstructed`.
+- ~~**Anomalous pulmonary venous drainage (D1 TAPVC).**~~ **RESOLVED — JSON-only.** `PV_LA.comp_to` is set directly (free-standing resistor; the `LA` chamber doesn't adopt it). Built as `tapvc` / `tapvc_obstructed`, draining to **`VUB`** (the upper-body pool the innominate vein empties into), with the lumen — not `r_for` — as the obstruction lever via the `PulmonaryVenousConnection` model.
 
 **Genuine engine limitations — document and scope separately:**
 
@@ -17153,7 +18189,7 @@ Each scenario follows the established workflow used for the CDH and PDA families
 
 **Tier 2 — build after a small rewire helper:**
 - **Coarctation** (B3) + **IAA** (B4) — ✅ **built** (`coarctation`, `iaa`), rebuilt 2026-12-22 on the current engine with a literature reference set ([CoarctationReference](./CoarctationReference.md)). The descending-aorta ductal path turned out JSON-only (re-point `AAR_DA.comp_from` to `AD`), but coarctation needed one new component model, [`Coarctation`](./Coarctation.md), to make the shelf constrict with the duct.
-- **TAPVC** (D1) — ✅ **built** (`tapvc` + `tapvc_obstructed`); the pulmonary-venous rewire was JSON-only (`PV_LA.comp_to`).
+- **TAPVC** (D1) — ✅ **rebuilt 2026-12-22** (`tapvc` + `tapvc_obstructed`, supracardiac type I via the innominate vein); the pulmonary-venous rewire is JSON-only (`PV_LA.comp_to: "VUB"`), with two new models for the channel and the oedema. See [TapvcReference](./TapvcReference.md).
 - **Tricuspid atresia** (A4) — ✅ **built** (`tricuspid_atresia`).
 - **PA + VSD** (A2) — ✅ **built** (`pa_vsd`, without MAPCAs).
 
@@ -19346,6 +20382,7 @@ export { MaternalPlacenta } from "./component_models/MaternalPlacenta";
 export { Shunts } from "./component_models/Shunts";
 export { Pda } from "./component_models/Pda";
 export { Coarctation } from "./component_models/Coarctation";
+export { PulmonaryVenousConnection } from "./component_models/PulmonaryVenousConnection";
 
 export { Heart } from "./component_models/Heart";
 export { Mob } from "./component_models/Mob";
@@ -19359,6 +20396,7 @@ export { Breathing } from "./component_models/Breathing";
 export { Apnea } from "./component_models/Apnea";
 export { Respiration } from "./component_models/Respiration";
 export { Surfactant } from "./component_models/Surfactant";
+export { PulmonaryEdema } from "./component_models/PulmonaryEdema";
 
 export { Ans } from "./component_models/Ans";
 export { AnsAfferent } from "./component_models/AnsAfferent";
@@ -20442,6 +21480,9 @@ Available scenarios are listed in `public/model_definitions/index.json`.
   "fetus_36wk",
   "hlhs",
   "iaa",
+  "tapvc",
+  "tapvc_cardiac",
+  "tapvc_obstructed",
   "term_neonate_12h",
   "term_neonate_1h",
   "term_neonate_24h",
