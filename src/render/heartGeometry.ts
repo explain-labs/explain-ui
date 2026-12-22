@@ -11,8 +11,10 @@ export interface Pt {
 export const BOX = { x: 100, y: 40, w: 870, h: 1030 };
 
 /** How the heart is built. tof: the aorta overrides a subaortic VSD and the RV outflow is narrow.
- *  hlhs: mitral and aortic atresia, a small cavity in a thick LV and a narrow ascending aorta. */
-export type Anatomy = "normal" | "tof" | "hlhs";
+ *  hlhs: mitral and aortic atresia, a small cavity in a thick LV and a narrow ascending aorta.
+ *  tapvc: the pulmonary veins never reach the left atrium — they meet in a confluence behind it and
+ *  drain through a vertical vein and the innominate vein into the superior caval vein. */
+export type Anatomy = "normal" | "tof" | "hlhs" | "tapvc";
 /** Obstruction of the aortic arch, which is a property of the great vessels rather than of the chambers,
  *  so it is tracked beside `Anatomy` and not inside it. coarctation: a shelf of ductal tissue narrows the
  *  isthmus, and narrows further as the duct constricts. interrupted: the arch is simply discontinuous. */
@@ -39,6 +41,8 @@ export interface HeartShape {
   rvot: number; // tof: diameter of the RV outflow / annulus diameter, 0 = atresia
   arch: Arch; // obstruction of the aortic arch at the isthmus
   isthmus: number; // coarctation: lumen of the isthmus / annulus diameter
+  pvc: number; // tapvc: the anomalous channel's own lumen / annulus diameter
+  pvcLumen: number; // tapvc: its narrowest point, where it crosses the left pulmonary artery
 }
 /** Design px of a width of one mitral annulus; keeps vessels, duct and defects in proportion. */
 export const PX_PER_ANNULUS = 122;
@@ -49,6 +53,7 @@ export const REF: HeartShape = {
   lv: 1.7, rv: 1.88, la: 1.5, ra: 1.42, ao: 1.55, pa: 1.55,
   septum: 0, mitral: 0, tricuspid: 0, aortic: 0, pulmonary: 0,
   ductAo: 0, ductPa: 0, fo: 0, vsd: 0, anatomy: "normal", rvot: 0.73, arch: "normal", isthmus: 0,
+  pvc: 0, pvcLumen: 0,
 };
 
 /** Dimensionless size of a volume (L) in a heart with this mitral annulus (mm). */
@@ -212,7 +217,7 @@ export interface HeartOutline {
   aortaDown: Tube;
   aortaRoot: Cone | null; // hlhs: the narrow ascending aorta, blind at its start; `aorta` then starts at the arch
   aortaDistal: Tube | null; // interrupted arch: the descending aorta, a separate vessel fed only by the duct
-  coarctation: Coarctation | null; // the shelf at the isthmus
+  coarctation: Waist | null; // the shelf at the isthmus
   paMain: Tube; // trunk and left branch in one; tof: the left branch only
   paTrunk: Cone | null; // tof: the trunk, narrow at the valve
   paRight: Tube;
@@ -220,20 +225,30 @@ export interface HeartOutline {
   svc: Tube;
   ivc: Tube;
   pulmVeins: Tube[];
+  // tapvc: the anomalous route. The confluence runs BEHIND the left atrium, so it is drawn before it
+  // and the atrium covers its middle — which is what the lesion looks like on a cut-away, and what the
+  // Basel figure shows with a dotted hidden contour.
+  confluence: Tube | null;
+  verticalVein: Tube | null;
+  innominate: Tube | null;
+  pvStenosis: Waist | null; // the pinch where the vertical vein crosses the left pulmonary artery
   duct: Cone | null; // aortic end first
   fo: Hole | null;
   vsd: Hole | null;
   override: Override | null; // tof
   atresia: { pulmonary: boolean; left: boolean }; // valves that never formed: no leaflets, no opening
 }
-/** The coarctation shelf: where it sits on the arch, which way the arch runs there, the vessel's own
- *  width and the lumen left open. */
-export interface Coarctation {
+/** A narrowing of a vessel: where it sits, which way the vessel runs there, the vessel's own width and
+ *  the lumen left open. Used for the coarctation shelf and for the pinched vertical vein of TAPVC —
+ *  different lesions, the same drawing, because both are a waist in a tube. */
+export interface Waist {
   center: Pt;
   along: Pt; // unit tangent of the arch at that point
-  vessel: number; // full width of the aorta there
-  lumen: number; // what the shelf leaves open
+  vessel: number; // full width of the vessel there
+  lumen: number; // what the narrowing leaves open
 }
+/** @deprecated the old name of `Waist`, kept so existing imports still read. */
+export type Coarctation = Waist;
 /** tof: the opening under the overriding aorta, between the aortic ring and the crest of the septum. */
 export interface Override {
   crestL: Pt;
@@ -294,6 +309,7 @@ function hlhsShapes(gr: number) {
 export function outline(s: HeartShape): HeartOutline {
   const tof = s.anatomy === "tof";
   const hlhs = s.anatomy === "hlhs";
+  const tapvc = s.anatomy === "tapvc";
   // holes, duct and outflow tract at their live size; the smallest stay just visible
   const px = (d: number, max: number) => (d > 0 ? clamp(d * PX_PER_ANNULUS, 5, max) : 0);
   const gl = stretch(s.lv, REF.lv);
@@ -484,6 +500,55 @@ export function outline(s: HeartShape): HeartOutline {
   const ductLine = interrupted
     ? [pt(716, 243), pt(672, 300), pt(637, 358)]
     : [ductMouth, pt(ductMouth.x - 62, ductMouth.y + 20), lerp(pt(ductMouth.x - 62, ductMouth.y + 20), PA_MOUTH, 0.55), PA_MOUTH];
+  // ---- TAPVC: the anomalous pulmonary venous route ------------------------------------------------
+  // Supracardiac type I via the innominate vein, drawn after chd-diagrams.com figure 030_2 ("Total
+  // anomalous pulmonary venous connection (TAPVC); supracardiac type via inomminate veins"): the four
+  // pulmonary veins meet in a confluence behind the left atrium, a vertical vein ascends on the
+  // patient's LEFT — the right of a frontal picture — and the innominate vein crosses the top of the
+  // picture to the right superior caval vein, where the oxygenated blood meets the caval return.
+  //
+  // Two deviations from that figure, both deliberate. It draws no atrial communication (the septum is
+  // continuous), which no live patient could have, so ours keeps the foramen — it is the only thing
+  // filling the left heart. And it omits the whole arterial side, which gives it an empty upper half;
+  // ours cannot, so the vertical vein has to cross the left pulmonary artery. That is not a compromise:
+  // the crossing between the left pulmonary artery and the left main bronchus is exactly where this type
+  // obstructs (Xiang 2022, Rudolph ch. 13), so the pinch is drawn at the crossing point.
+  const wPvc = tapvc ? clamp(px(s.pvc, 92), 26, 92) : 0;
+  const PVC_CROSS = pt(868, 326); // where the vertical vein passes the left pulmonary artery
+  // The waist is drawn just BELOW that crossing, not on it. The left pulmonary artery is drawn over the
+  // vertical vein - which is right, since the vein is caught between the artery in front and the left
+  // main bronchus behind, and that vice is what pinches it - so a narrowing placed at the crossing
+  // itself would be hidden by the very artery that causes it.
+  const PVC_WAIST = pt(866, 382);
+  // The four veins CONVERGE on the two ends of the confluence instead of running in level with it: a
+  // confluence at the height of the veins reads as one long pipe laid across the picture, which is what
+  // the first attempt drew. Coming in steeply from above and below makes them meet something.
+  const pvcVeins = [
+    tube([pt(120, 346), pt(252, 382), pt(430, 458)], 38),
+    tube([pt(120, 596), pt(262, 578), pt(430, 506)], 38),
+    tube([pt(955, 392), pt(898, 414), pt(862, 452)], 38),
+    tube([pt(955, 596), pt(898, 578), pt(862, 506)], 38),
+  ];
+  const pvc = !tapvc
+    ? null
+    : {
+        // Behind the left atrium, where it belongs: the middle of it is therefore hidden, and the
+        // renderer traces that hidden span as a dashed line across the atrium - the convention the
+        // Basel figure uses for the same stretch. Lifting it clear of the atrium instead would cost the
+        // vertical vein its length, and the vertical vein's long climb past the left pulmonary artery
+        // is both the anatomy and the site of the obstruction.
+        confluence: tube([pt(426, 484), pt(560, 458), pt(690, 452), pt(800, 458), pt(862, 482)], wPvc * 0.62),
+        // up the right of the picture, across the left pulmonary artery, to the innominate vein
+        vertical: tube([pt(856, 476), pt(862, 404), PVC_CROSS, pt(876, 244), pt(880, 196)], wPvc),
+        // across the top, in front of the arch branches as the left brachiocephalic vein really runs,
+        // ending in the superior caval vein - the one place in the Basel figure where the colours mix
+        innominate: tube([pt(880, 184), pt(740, 168), pt(510, 162), pt(286, 172)], wPvc * 0.70),
+        waist:
+          s.pvcLumen > 0 && s.pvcLumen < s.pvc * 0.96
+            ? { center: PVC_WAIST, along: pt(0.12, -0.993), vessel: wPvc, lumen: clamp(px(s.pvcLumen, wPvc * 0.92), 4, wPvc * 0.92) }
+            : null,
+      };
+
   const aortaWhole = hlhs ? aortaLine.slice(rootEnd - 2) : aortaLine;
   const aortaMain = interrupted ? aortaLine.slice(0, archEndsAt) : aortaWhole;
   return {
@@ -516,12 +581,16 @@ export function outline(s: HeartShape): HeartOutline {
     paFork: tube([pt(625, 362), pt(590, 362), pt(550, 362.5)], wPa * 0.74),
     svc: tube([pt(262, 140), pt(268, 320), pt(285, 540)], 78),
     ivc: tube([pt(262, 1060), pt(262, 900), pt(280, 660)], 86),
-    pulmVeins: [
+    pulmVeins: tapvc ? pvcVeins : [
       tube([pt(120, 490), pt(300, 488), pt(520, 500)], 40),
       tube([pt(120, 560), pt(300, 552), pt(520, 530)], 40),
       tube([pt(955, 430), pt(880, 445), pt(760, 480)], 40),
       tube([pt(955, 505), pt(880, 510), pt(760, 520)], 40),
     ],
+    confluence: pvc?.confluence ?? null,
+    verticalVein: pvc?.vertical ?? null,
+    innominate: pvc?.innominate ?? null,
+    pvStenosis: pvc?.waist ?? null,
     // The duct meets the aorta AT the isthmus - just distal to the last neck vessel - which is the same
     // spot the coarctation shelf sits, because the shelf is ductal tissue that has migrated into the
     // aortic wall. In an interrupted arch it must also join the far side of the break, or it would be

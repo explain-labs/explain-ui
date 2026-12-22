@@ -24,13 +24,14 @@ describe("heart view signals in the shipped scenarios", () => {
       const models = modelsOf(file);
       const why = heartViewSupport(models);
       expect(why).toBe("");
-      const anatomy = file.startsWith("tof") ? "tof" : file === "hlhs.json" ? "hlhs" : "normal";
+      const anatomy = file.startsWith("tof") ? "tof" : file === "hlhs.json" ? "hlhs" : file.startsWith("tapvc") ? "tapvc" : "normal";
       const arch = file === "iaa.json" ? "interrupted" : file === "coarctation.json" ? "coarctation" : "normal";
       expect(buildOf(models)).toEqual({ anatomy, pulmonaryAtresia: file === "tof_pa.json", arch });
       for (const p of [...FAST_PATHS, ...SLOW_PATHS]) {
         const [m, ...rest] = p.split(".");
         if (anatomy === "hlhs" && m === "IVS") continue; // no septum between two working ventricles
         if (m === "Coarctation" && !models[m]) continue; // only the arch-obstruction patients carry a shelf
+        if (m === "Tapvc" && !models[m]) continue; // only the TAPVC patients carry an anomalous channel
         expect(models[m], p).toBeDefined();
         // a file does not store every read-out: what it lacks must exist on a fresh model of that type
         const Type = Object.values(ModelIndex as Record<string, any>).find((c) => c.model_type === models[m].model_type);

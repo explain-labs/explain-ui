@@ -62,6 +62,35 @@ const vessel = (t: Tube, c: Rgb): Part => ({
 });
 
 /**
+ * A vessel that runs BEHIND the part drawn over it, traced as two dashed lines along its edges. The
+ * pulmonary venous confluence of TAPVC passes behind the left atrium, so painting it before the atrium
+ * hides exactly the stretch that makes the lesion legible - the one place where all four pulmonary
+ * veins are shown meeting. The Basel figure solves it with a dotted hidden contour and so does this:
+ * the course stays readable without pretending the vessel is in front of a chamber it is behind.
+ */
+function hiddenCourse(ctx: CanvasRenderingContext2D, t: Tube, tone: Rgb, k: number) {
+  const half = t.width / 2;
+  ctx.save();
+  ctx.setLineDash([Math.max(9, 7 / k), Math.max(9, 7 / k)]);
+  ctx.lineWidth = Math.max(2.5, 1.6 / k);
+  ctx.strokeStyle = css(mix(tone, WHITE, 0.35));
+  ctx.globalAlpha = 0.85;
+  for (const side of [1, -1] as const) {
+    const p = new Path2D();
+    t.line.forEach((q, i) => {
+      const a = t.line[Math.max(0, i - 1)];
+      const b = t.line[Math.min(t.line.length - 1, i + 1)];
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const [nx, ny] = [(-(b.y - a.y) / d) * half * side, ((b.x - a.x) / d) * half * side];
+      if (i) p.lineTo(q.x + nx, q.y + ny);
+      else p.moveTo(q.x + nx, q.y + ny);
+    });
+    ctx.stroke(p);
+  }
+  ctx.restore();
+}
+
+/**
  * The coarctation shelf: ductal tissue in the aortic wall, drawn as two wedges biting into the lumen
  * from either side and leaving a narrow channel. The channel is the model's own current lumen, so the
  * drawing tightens as the duct constricts, which is the whole point of the lesion.
@@ -213,14 +242,20 @@ const LABEL_AT: Record<keyof Labels, Pt> = {
   ao: { x: 880, y: 112 }, pa: { x: 885, y: 222 }, svc: { x: 264, y: 190 }, ivc: { x: 262, y: 985 }, pv: { x: 0, y: 0 },
   ad: { x: 0, y: 0 }, // a tint source, not a labelled chamber
 };
-function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number) {
+// tapvc: the vertical vein and the innominate vein take the strip down the right and across the top,
+// which is where the aortic and pulmonary labels normally stand, so those two move inboard and the
+// confluence gets the place beside the right pulmonary veins.
+const LABEL_AT_TAPVC: Partial<Record<keyof Labels, Pt>> = {
+  ao: { x: 700, y: 300 }, pa: { x: 560, y: 300 }, pv: { x: 790, y: 258 },
+};
+function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number, tapvc: boolean) {
   const size = Math.max(23, 12 / k); // at least 12 px on the screen
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const [key, l] of Object.entries(t.labels) as [keyof Labels, NonNullable<Labels[keyof Labels]>][]) {
     const lines = [l.name, t.pressures ? l.pressure : "", t.saturations ? l.saturation : ""].filter(Boolean);
     if (lines.length < 2) continue;
-    const at = LABEL_AT[key];
+    const at = (tapvc ? LABEL_AT_TAPVC[key] : undefined) ?? LABEL_AT[key];
     lines.forEach((line, i) => {
       const y = at.y + (i - (lines.length - 1) / 2) * size * 1.2;
       ctx.font = `${i ? 600 : 400} ${i ? size : size * 0.85}px system-ui, sans-serif`;
@@ -413,11 +448,19 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
 
   layer(ctx, [vessel(o.aortaDown, tint.ad)]);
   flow("descending");
+  // tapvc: the confluence shares the veins' layer so they merge into one vessel, and both are drawn
+  // BEFORE the left atrium, which then covers the middle of the confluence - that is what a connection
+  // running behind the atrium looks like on a cut-away, and what the Basel figure draws as a hidden
+  // dotted contour.
+  if (o.confluence) {
+    layer(ctx, [...o.pulmVeins.map((t) => vessel(t, tint.pv)), vessel(o.confluence, tint.pv)]);
+    flow("pvRightUp", "pvRightLow", "pvLeftUp", "pvLeftLow", "confluence");
+  }
   layer(ctx, [
-    ...o.pulmVeins.map((t) => vessel(t, tint.pv)),
+    ...(o.confluence ? [] : o.pulmVeins.map((t) => vessel(t, tint.pv))),
     chamber(o.la, tint.la, ATRIUM_WALL, MUSCLE_ATRIUM),
   ]);
-  flow("pvRightUp", "pvRightLow", "pvLeftUp", "pvLeftLow");
+  if (!o.confluence) flow("pvRightUp", "pvRightLow", "pvLeftUp", "pvLeftLow");
   layer(ctx, [vessel(o.paRight, tint.pa)]);
   flow("paRight");
   const aorta = () => {
@@ -444,12 +487,23 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     if (o.coarctation) shelf(ctx, o.coarctation, ductTint);
   };
   if (!o.aortaRoot) aorta();
+  // tapvc: the vertical vein climbs ACROSS the left pulmonary artery, so it is drawn after it, and the
+  // innominate vein crosses in front of the arch branches, which is where the left brachiocephalic vein
+  // really runs. Both carry pulmonary venous blood on the venous side of the circulation - the colour
+  // the rest of this drawing never has there.
+  if (o.verticalVein && o.innominate) {
+    layer(ctx, [vessel(o.verticalVein, tint.pv), vessel(o.innominate, tint.pv)]);
+    if (o.pvStenosis) shelf(ctx, o.pvStenosis, tint.pv);
+    flow("verticalVein", "innominate");
+  }
   layer(ctx, [
     vessel(o.svc, tint.svc),
     vessel(o.ivc, tint.ivc),
     chamber(o.ra, tint.ra, ATRIUM_WALL, MUSCLE_ATRIUM),
   ]);
   flow("svc", "ivc");
+  // last, so it traces over whatever covered it
+  if (o.confluence) hiddenCourse(ctx, o.confluence, tint.pv, k);
   if (o.fo) {
     port(ctx, hole(o.fo), o.fo.depth / 2 + 4, o.fo.depth / 2 + 4, blood(ctx, o.la, tint.la), tint.ra);
     if (o.atresia.left) remnants(ctx, o.fo);
@@ -514,6 +568,6 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     const margin = (w / k - BOX.w) / 2;
     marks(ctx, highlight, o, k, BOX.x - margin, BOX.x + BOX.w + margin);
   }
-  if (text) labels(ctx, text, k);
+  if (text) labels(ctx, text, k, !!o.confluence);
   ctx.restore();
 }
