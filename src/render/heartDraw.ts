@@ -62,6 +62,31 @@ const vessel = (t: Tube, c: Rgb): Part => ({
 });
 
 /**
+ * Where the anomalous vein of TAPVC empties into the caval vein. Its end runs down inside the cava,
+ * which is drawn over it - so without this the vein simply disappears behind the cava and reads as
+ * passing BEHIND it rather than joining it. Here the last stretch is painted again on top, with the
+ * pulmonary venous colour fading into the caval one and no wall of its own, so the two bloods mix at
+ * the mouth. That blend is the only place the Basel figure lets its red and blue meet, and it is what
+ * makes the junction look like a junction.
+ */
+function confluxion(ctx: CanvasRenderingContext2D, t: Tube, from: Rgb, to: Rgb) {
+  const tail = t.line.slice(-26);
+  if (tail.length < 2) return;
+  const [a, b] = [tail[0], tail[tail.length - 1]];
+  const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+  g.addColorStop(0, css(from));
+  g.addColorStop(0.55, css(mix(from, to, 0.5)));
+  g.addColorStop(1, css(to));
+  ctx.save();
+  ctx.strokeStyle = g;
+  ctx.lineWidth = t.width * 0.84;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke(path(tail, false));
+  ctx.restore();
+}
+
+/**
  * A vessel that runs BEHIND the part drawn over it, traced as two dashed lines along its edges. The
  * pulmonary venous confluence of TAPVC passes behind the left atrium, so painting it before the atrium
  * hides exactly the stretch that makes the lesion legible - the one place where all four pulmonary
@@ -246,7 +271,7 @@ const LABEL_AT: Record<keyof Labels, Pt> = {
 // which is where the aortic and pulmonary labels normally stand, so those two move inboard and the
 // confluence gets the place beside the right pulmonary veins.
 const LABEL_AT_TAPVC: Partial<Record<keyof Labels, Pt>> = {
-  ao: { x: 666, y: 256 }, pa: { x: 520, y: 300 }, pv: { x: 430, y: 124 },
+  pv: { x: 362, y: 170 },
 };
 function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number, tapvc: boolean) {
   const size = Math.max(23, 12 / k); // at least 12 px on the screen
@@ -452,9 +477,19 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   // BEFORE the left atrium, which then covers the middle of the confluence - that is what a connection
   // running behind the atrium looks like on a cut-away, and what the Basel figure draws as a hidden
   // dotted contour.
-  if (o.confluence) {
-    layer(ctx, [...o.pulmVeins.map((t) => vessel(t, tint.pv)), vessel(o.confluence, tint.pv)]);
-    flow("pvRightUp", "pvRightLow", "pvLeftUp", "pvLeftLow", "confluence");
+  // tapvc: the veins, the confluence and the vein that leaves it are ONE layer at the very back, so
+  // they merge into a single continuous vessel with no joints, and everything drawn after - the left
+  // atrium, the pulmonary artery, the aorta and its branches, and last the caval vein - passes in front
+  // of them. The atrium covering the junction is the point: drawn over it the channel looked as though
+  // it drained INTO the left atrium, which is the one thing this lesion never does.
+  if (o.confluence && o.anomalousVein) {
+    layer(ctx, [
+      ...o.pulmVeins.map((t) => vessel(t, tint.pv)),
+      vessel(o.confluence, tint.pv),
+      vessel(o.anomalousVein, tint.pv),
+    ]);
+    if (o.pvStenosis) shelf(ctx, o.pvStenosis, tint.pv);
+    flow("pvRightUp", "pvRightLow", "pvLeftUp", "pvLeftLow", "confluence", "anomalousVein");
   }
   layer(ctx, [
     ...(o.confluence ? [] : o.pulmVeins.map((t) => vessel(t, tint.pv))),
@@ -491,18 +526,15 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   // innominate vein crosses in front of the arch branches, which is where the left brachiocephalic vein
   // really runs. Both carry pulmonary venous blood on the venous side of the circulation - the colour
   // the rest of this drawing never has there.
-  // The anomalous vein shares the caval layer, and is listed before it so the caval fill closes over the
-  // end that runs inside it: layer() draws every edge, then every wall, then every fill, so the two
-  // become one vessel with no seam and no square end butted against the cava. That junction is the only
-  // place in the Basel figure where the colours mix, and it has to look like a junction.
+  // The caval vein is drawn over the end of the anomalous one, which runs well down inside it: that is
+  // the junction, and the only place in the Basel figure where the colours mix. Drawn the other way
+  // round it was a square butt end laid against a tube.
   layer(ctx, [
-    ...(o.anomalousVein ? [vessel(o.anomalousVein, tint.pv)] : []),
     vessel(o.svc, tint.svc),
     vessel(o.ivc, tint.ivc),
     chamber(o.ra, tint.ra, ATRIUM_WALL, MUSCLE_ATRIUM),
   ]);
-  if (o.pvStenosis) shelf(ctx, o.pvStenosis, tint.pv);
-  flow("anomalousVein");
+  if (o.anomalousVein) confluxion(ctx, o.anomalousVein, tint.pv, tint.svc);
   flow("svc", "ivc");
   // last, so it traces over whatever covered it
   if (o.confluence) hiddenCourse(ctx, o.confluence, tint.pv, k);

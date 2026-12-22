@@ -547,14 +547,16 @@ export function outline(s: HeartShape): HeartOutline {
         // where the left brachiocephalic vein really runs, and down into the cava. Enough points that
         // the spline keeps every bend round - two straight limbs meeting at a corner is what made the
         // first attempt look like plumbing.
-        // It clears the aortic arch rather than running parallel just outside it, which read as a second
-        // arch: out to the free margin on the right, then over the TOP of the arch branches - in front of
-        // them, where the left brachiocephalic vein really crosses - and down into the cava.
+        // Drawn at the BACK, so it runs behind the left atrium, the aorta and the arch branches and is
+        // interrupted wherever they cross it. That is what lets it take a short route close in instead
+        // of a long one round the outside: hidden stretches read as depth, where a vessel threading the
+        // margin read as a frame around the picture. Its far end runs well down inside the caval vein,
+        // which is drawn later and closes over it.
         vein: tube(
           [
-            pt(858, 488), pt(902, 462), pt(924, 420), pt(932, 348), pt(930, 266),
-            pt(918, 198), pt(878, 152), pt(800, 130), pt(640, 122), pt(458, 122),
-            pt(344, 136), pt(292, 170), pt(268, 214),
+            pt(856, 486), pt(896, 456), pt(912, 408), pt(916, 340), pt(910, 262),
+            pt(892, 200), pt(840, 166), pt(720, 150), pt(540, 148), pt(400, 156),
+            pt(318, 184), pt(272, 226), pt(268, 258),
           ],
           wPvc,
         ),
