@@ -47,6 +47,7 @@ import { useLayoutStore } from "@/stores/layout";
 import { useTour } from "@/composables/useTour";
 import TourOverlay from "@/components/manual/TourOverlay.vue";
 import ManualMenu from "@/components/manual/ManualMenu.vue";
+import { scenarioLabel } from "@/model-interface/scenarioLabels";
 
 const store = useModelStore();
 const auth = useAuthStore();
@@ -195,8 +196,21 @@ const dashboardOptions = computed(() =>
 // uses the definition's embedded `name`, falling back to the selected scenario.
 const loadedName = computed(() => {
   if (!modelReady.value) return null;
-  return (model as any).loadedFileData?.name || current.value || null;
+  const name = (model as any).loadedFileData?.name || current.value || null;
+  // a bundled scenario shows its clinical name; a state the user saved keeps the name they gave it,
+  // because scenarioLabel returns anything it does not recognise unchanged
+  return name && scenarioLabel(name);
 });
+
+// The picker shows what a scenario IS, not the filename it is stored under; `current` still carries
+// the key, which is what the loader, the lesson configs and the startup state all work on. Model
+// developers see the key as well, but only in the open list: the closed box is narrow, and putting
+// it there truncates the label it is meant to clarify.
+const scenarioOptions = computed(() =>
+  scenarios.value
+    .map((key) => ({ key, label: scenarioLabel(key) }))
+    .sort((a, b) => a.label.localeCompare(b.label)),
+);
 
 const DEFAULT_SCENARIO = "term_neonate_72h";
 
@@ -822,11 +836,19 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
           <span class="opacity-70">local models</span>
           <Select
             v-model="current"
-            :options="scenarios"
+            :options="scenarioOptions"
+            option-label="label"
+            option-value="key"
             placeholder="Select a scenario"
             size="small"
-            class="w-56"
-          />
+            class="w-72"
+          >
+            <!-- the key is the filename the generators and probes take, so it stays in view here -->
+            <template #option="{ option }">
+              <span>{{ option.label }}</span>
+              <span class="ml-2 text-xs opacity-50">{{ option.key }}</span>
+            </template>
+          </Select>
           <Button
             v-tooltip.top="
               current && auth.user?.defaultLocalState === current
@@ -859,7 +881,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
           v-if="!auth.user?.modelDeveloper && (!auth.lesson || auth.lesson.allowScenarioSwitch)"
         >
           <span class="opacity-70">scenario</span>
-          <Select v-model="current" :options="scenarios" size="small" class="w-56" />
+          <Select
+            v-model="current"
+            :options="scenarioOptions"
+            option-label="label"
+            option-value="key"
+            size="small"
+            class="w-72"
+          />
         </template>
         </span>
         <SaveStatePanel v-if="modelReady && !auth.lesson?.readonly" data-tour="save.panel" />
