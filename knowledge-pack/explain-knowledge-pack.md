@@ -5520,6 +5520,429 @@ No literature-derived values: the groups and channels are model structure.
 
 ````
 
+### FILE: explain-engine/docs/Coarctation.md
+
+````markdown
+# Coarctation
+
+`component_models/Coarctation.js` — the juxtaductal coarctation shelf: ductal tissue in the aortic
+wall that narrows the isthmus as the ductus arteriosus constricts.
+
+## Why the model exists
+
+A coarctation of the aorta is not a fixed pipe. The shelf that narrows the aortic lumen is made of
+**ductal tissue** that has migrated into the aortic wall, so it constricts with the duct and relaxes
+with it. Rudolph says it plainly in the caption of Fig. 12.5 of *Congenital Diseases of the Heart*
+(3rd ed, ch. 12): *"The constriction of the ductus has resulted in aortic obstruction."*
+
+That coupling is the whole clinical picture of critical coarctation:
+
+- While the duct is patent — held open on prostaglandin E1, or simply not yet closed — the shelf is
+  relaxed. Pre- and post-ductal pressures are nearly equal (Fig. 12.4: a 3 mmHg mean gradient), the
+  saturations match above and below, the femoral pulses are palpable and the baby looks well. Four in
+  five of these newborns pass pulse-oximetry screening.
+- As the ductal tissue constricts, the shelf tightens with it. The arm–leg gradient appears, the
+  femoral pulses go, and the lower body loses its perfusion. The obstruction *"may not be demonstrable
+  for several days or weeks after birth"*, and then declares itself over hours.
+
+**Without this coupling a simulated coarctation gets the arc backwards.** The duct on its own is a
+shunt between the pulmonary artery and the descending aorta; while it is open it adds a left-to-right
+steal that pushes *extra* flow through the isthmus, so closing it would *lower* the arm–leg gradient
+instead of raising it. Closure has to tighten the aorta, not merely stop the shunt. This was measured
+before the model was written: with a fixed isthmus resistance the gradient ran 28.9 → 25.5 mmHg from
+open to closed duct; with the shelf it runs 6.6 → 25.8 → 56.5 across open, restricted and closed.
+
+## What it does
+
+Each step it reads how far the ductal tissue is constricted — the duct's pulmonary-end diameter as a
+fraction of its anatomic maximum, which is the part of the duct that actually constricts (see
+[`Pda`](./Pda.md)) — and sets the isthmus lumen between two diameters:
+
+```
+patency  = Pda.diameter_pa / Pda.diameter_pa_max            (clamped to 0..1)
+diameter = diameter_closed + (diameter_open - diameter_closed) * patency ^ shelf_exponent
+r_factor = (diameter_open / diameter) ^ 4
+```
+
+and multiplies that onto the isthmus vessel's non-persistent resistance multiplier:
+
+```js
+isthmus.r_factor *= r_factor;
+```
+
+The fourth power is Hagen–Poiseuille: halving a lumen multiplies its resistance by sixteen. That is
+why the deterioration is abrupt, and why this is an emergency rather than a gradual decline.
+
+## Design notes
+
+- **The non-persistent layer.** The multiplier goes on `r_factor`, which `BloodVessel.calc_resistances`
+  consumes and resets to 1.0 every step. That is the layer meant for a per-step computed modifier: it
+  leaves `r_factor_ps` free for the user and for scenario edits, and disabling or deleting this model
+  restores the isthmus immediately. It is applied with `*=`, not `=`, so it composes with anything else
+  written in the same step.
+- **Normalised to the open lumen.** `r_factor` is a multiplier on the isthmus vessel's own `r_for`, not
+  an absolute resistance, and equals exactly 1.0 at full patency. So the scenario sets `AD.r_for` for
+  the *relaxed* shelf and this model adds the penalty on top.
+- **Stiffening comes free.** `BloodVessel` composes its multipliers multiplicatively and carries the
+  α R→E coupling, so a tightening shelf also stiffens that segment, as a fibromuscular narrowing does.
+- **Convective loss as well as viscous.** A narrowing this tight loses most of its pressure to
+  acceleration, not to viscosity, so the shelf also writes a Bernoulli coefficient
+  `B = orifice_b(diameter, discharge_coeff)` onto the isthmus vessel's `r_k`, giving
+  `ΔP = r·Q + B·Q²`. The `Resistor` solves that exactly per step, so there is nothing to linearise
+  around. `B ∝ 1/d⁴` exactly like the Poiseuille term, so one lumen drives both. `B` is written as the
+  vessel's *base* `r_k` rather than through a factor, because the term baby's isthmus has no quadratic
+  term at all and a multiplier on zero stays zero.
+- **Velocity and gradient are one calculation.** `velocity` is the jet velocity the Bernoulli term
+  implies — exactly the continuity velocity through the vena contracta — so the Doppler read-out and
+  the pressure drop can no longer disagree. Point the scenario's `dao` Doppler site at
+  `Coarctation.velocity` as a `jet` source to get the per-beat envelope. Before this, the site used a
+  fixed diameter chosen independently of the isthmus resistance and reported 14 m/s beside a 10 mmHg
+  gradient.
+
+### Calibration note: `diameter_open` is hydraulic, not anatomic
+
+`diameter_open` and `diameter_closed` are **effective hydraulic lumens**, and they are *larger* than
+the diameter an echocardiographer measures. The calibrated `coarctation` scenario uses 4.6 mm open and
+1.3 mm closed, against the 1.9 mm that Hysko 2023
+(doi [10.1016/j.jacadv.2023.100326](https://doi.org/10.1016/j.jacadv.2023.100326)) measured in 26
+consecutive neonates with isolated critical coarctation.
+
+The gap is real and has a cause: **this model has no pressure recovery.** A real stenotic jet
+re-expands downstream and recovers a substantial part of its convective loss, which is why catheter
+pullback gradients run well below the Doppler peak-instantaneous value (Doppler ≈ 2× the catheter
+peak-to-peak — Ghorbannia 2024). The model charges the full `B·Q²` and never gives any of it back, so a
+true 1.9 mm orifice would cost about 27 mmHg at rest, where the real baby has 3. The effective lumen
+also stands in for the ductal ampulla, which widens the channel alongside the shelf.
+
+So: calibrate these two numbers against the *gradient and velocity*, which is what the scenario does,
+and read `isthmus_d` in the reference set as the anatomy the resistance represents rather than as
+something the model reproduces.
+
+## Parameters
+
+| Property | Default | Meaning |
+|---|---|---|
+| `isthmus_model` | `"AD"` | the `BloodVessel` carrying the isthmus resistor (`AAR_AD`) |
+| `duct_model` | `"Pda"` | where the ductal tissue's constriction is read |
+| `diameter_open` | 1.9 | isthmus lumen (mm) with the ductal tissue fully relaxed |
+| `diameter_closed` | 1.0 | isthmus lumen (mm) once it has fully constricted |
+| `shelf_exponent` | 1.0 | how the lumen follows patency; > 1 delays the narrowing |
+| `max_r_factor` | 1e4 | ceiling, so a vanishing lumen stays finite |
+
+Dependent, recomputed each step: `patency`, `diameter`, `r_factor`.
+
+## Not modelled
+
+- **Pressure recovery**, as above: the convective loss is charged in full and never recovered, which is
+  why `diameter_open` is a hydraulic rather than an anatomic lumen.
+- **The shelf's detailed geometry** — eccentricity, length, and where the duct inserts relative to it.
+- **Ventricular failure.** This model obstructs; it does not make the left ventricle give way.
+  `HeartFunction`'s afterload depression has a `stress_deadband` of 1.5, and closing the duct raises
+  mean pressure by only about 36 %, so `el_max_load_factor_lv` stays at 1.000 and the ventricle keeps
+  ejecting. Clinically the gradient *peaks and then narrows* as the ventricle fails (Hysko found the
+  same 27 mmHg gradient in stable and shocked babies, correlating with LV performance and **not** with
+  isthmus or duct diameter), so the model's closed-duct gradient overshoots: 78.6 mmHg against a
+  reference of 27.3, with EF holding at 56 % against 41.7. Simulating longer does not help - after 8
+  simulated hours of closure the load factor has reached only 0.93 and `remodel_e` 0.95 (`remodel_tc`
+  is 86400 s). The two failing reference rows are therefore **one** shortfall, flagged `lim` by the
+  probe rather than `HIGH`; see "The ventricle that does not fail" in `CoarctationReference.md` for
+  why it is documented instead of chased. End-organ hypoperfusion *is* reproduced: lower-body flow
+  falls from 90 to 39 mL/kg/min within a beat, renal flow roughly halves, and urine output stops
+  within seconds of closure.
+- **Collateral circulation**, correctly: because there is no functional obstruction before birth, no
+  collaterals develop. That is precisely why the newborn decompensates so much faster than an older
+  child with the same anatomy.
+
+## See also
+
+[`Pda`](./Pda.md) · [`BloodVessel`](./BloodVessel.md) · [`HeartFunction`](./HeartFunction.md) ·
+[`CoarctationReference`](./CoarctationReference.md) · [`chd_duct_fo_dependent`](./chd_duct_fo_dependent.md)
+
+````
+
+### FILE: explain-engine/docs/CoarctationReference.md
+
+````markdown
+# Aortic arch obstruction at 72 h: literature reference values
+
+Reference values for validating two aortic-arch-obstruction scenarios built from `term_neonate_72h`:
+a term neonate of 3.545 kg at 72 h postnatal age, in an incubator, on a prostaglandin E1 infusion.
+
+| Scenario | Lesion | Isthmus | Duct | Reference set |
+|---|---|---|---|---|
+| `coarctation` | critical juxtaductal coarctation, intact septum | tight but patent | wide open on PGE1 | [`coarctation.json`](../scripts/reference/coarctation.json) |
+| `iaa` | interrupted aortic arch type B, with VSD | interrupted | wide open on PGE1 | [`iaa.json`](../scripts/reference/iaa.json) |
+
+Each JSON has one entry per variable, in the same format as
+[`term_neonate_72h.json`](../scripts/reference/term_neonate_72h.json) (value, range, method, age,
+sources, grade, model read-out). Regenerate both with:
+
+```bash
+python3 scripts/reference/_build_coarc_reference.py
+```
+
+**Grades**
+- **A**: primary data from neonates with this lesion
+- **B**: infant/mixed-age data with the lesion, or a textbook catheter diagram
+- **C**: derived, interpolated, or borrowed from `term_neonate_72h` (or, for `iaa`, from the
+  coarctation set)
+- **`-`**: reference only — no numeric target exists anywhere, the probe prints the model value
+  without a verdict
+
+Compiled 2026-12-21 from a PubMed search and from Rudolph's *Congenital Diseases of the Heart*
+(chapter 12, "Aortic arch obstruction", kept out of the repository).
+
+---
+
+## One patient, three duct states
+
+The literature contains two mutually inconsistent pictures of "critical coarctation on PGE1", and
+reconciling them is the central design decision of this set.
+
+- **Rudolph, Fig. 12.4** draws a *newborn* whose duct is still open, and whose "pressures are
+  similar to those observed normally": ascending aorta 80/55 mean 63, descending 75/50 mean 60 — a
+  **3 mmHg** mean gradient — with saturations of 96 % above and below. The lesion is invisible.
+- **Hysko 2023** measured 26 consecutive neonates with isolated critical coarctation, *all on
+  PGE1*, and found a **27.7 mmHg** systolic cuff gradient — the same in the clinically stable and
+  the shocked arm, and with **no correlation** to isthmus or duct diameter.
+
+The reconciliation adopted here: Hysko's babies were 11–15 days old and their ducts had largely
+**failed to reopen** on prostaglandin (6 of 10 did not reopen at all, 2 barely widened). They are
+therefore *restricted duct, compensated* — not *duct wide open*. Rudolph's 3 mmHg is the genuinely
+wide duct. Part of the remaining gap is method: Hysko's is a systolic cuff gradient, Rudolph's a
+catheter mean.
+
+So the set describes **one patient at three points along a single lever — duct diameter**:
+
+| State | Row suffix | Duct | Gradient | Ventricle | Metabolic |
+|---|---|---|---|---|---|
+| Baseline | *(none)* | wide open on PGE1 | mean ≈ 3, systolic ≈ 5 | normal (EF 63) | pH 7.40, lactate 1.4 |
+| Restricted | `_restricted` | partly constricted | systolic ≈ 28 | EF 54, strain −16.3 | pH 7.41, lactate 2.2 |
+| Closed | `_closed` | shut | systolic ≈ 27, *narrowing* | EF 42, strain −12.3 | pH 7.27, lactate 5.8 |
+
+The derived states are reached by **narrowing the duct in the running model**, not by loading a
+different scenario.
+
+## Rudolph's circulation diagrams
+
+Chapter 12 gives catheter pressures and saturations at every site, in the same style as the
+chapter 14 diagrams used for the tetralogy set.
+
+| | Fig. 12.4: CoA, duct open | Fig. 12.5: CoA, duct constricted | Fig. 12.7: IAA + VSD, duct wide |
+|---|---|---|---|
+| Ascending aorta | 80/55, m63 — 96 % | 120/80, m95 — 95 % | 80/45, m56 — **85 %** |
+| Descending aorta | 75/50, m60 — 96 % | 70/60, m65 — 95 % | 70/40, m50 — **95 %** |
+| Mean gradient | **3** | **30** | 6 |
+| Pulmonary artery | 60/40, m48 — 70 % | 60/35, m42 — 60 % | 80/8 — 85 % |
+| LV | 80/5 — 96 % | 120/11 — 95 % | 80/8 — 95 % |
+| RV | 60/4 — 70 % | 60/6 — 60 % | 80/7 — 65 % |
+| RA | a5 v3 m3 | a6 v4 m4 | a7 v5 m5 |
+| LA | a4 v6 m5 | a10 **v15 m11** | a8 v10 m9 |
+| SVC / IVC | 60 / 65 % | 70 / **50 %** | 60 / 60 % |
+
+Three things to read off these:
+
+1. **The gradient and the differential cyanosis are anti-correlated.** Duct open: no gradient, no
+   saturation split. Duct closed: a 30 mmHg gradient and *still* no saturation split (95 % both
+   ends), with the IVC saturation collapsing to 50 % — the lower body is starved of *flow*, not of
+   oxygen. The 2026 build of this scenario had a 55 mmHg gradient and a 97/87 % split
+   simultaneously, which cannot happen.
+2. **The left atrium is the early warning.** LA mean rises 5 → 11 with a v wave of 15 as the LV
+   fails against the new afterload; Rudolph notes this stretches the atrial septum open and may
+   produce pulmonary oedema.
+3. **In IAA with a VSD the split reverses.** The lower body is *more* saturated than the upper
+   (95 % vs 85 %), because the VSD streams left-ventricular blood into the pulmonary artery and
+   from there through the duct. Any check that hard-codes "pre > post" will mislabel this.
+
+## What the evidence actually is
+
+**One excellent source.** Hysko 2023 (JACC Advances, open access) is to this set what Rudolph's
+chapter 14 was to the tetralogy set: 26 consecutive neonates with *isolated* critical coarctation,
+split into a clinically stable surgical arm (n = 16) and an interventional arm in or near
+cardiogenic shock (n = 10), with paired echocardiography, speckle-tracking strain and laboratory
+values before and after relief. Nearly every grade-A row here comes from it. Note that the paper
+reports **standard errors**; the SDs in the JSON are reconstructed as SEM × √n.
+
+**The saturation literature is unexpectedly strong**, because pulse-oximetry screening studies
+happen to measure exactly the pre/post-ductal split. Zou's 133 echo-confirmed coarctations give
+95.2 % pre and 94.5 % post with *no statistically significant difference between any of the four
+limbs*, and only 7.5 % of babies had a split above 5 points. Four in five critical coarctations are
+screen-negative. **This is the most important correction to the old build**: a hard-coded pre > post
+offset would make the model more detectable than real babies are. The sign and size of the split
+must emerge from duct resistance and the PVR/SVR balance.
+
+**The echo evidence is good but contested.** Sreeram's 31 neonates with proven arch obstruction are
+the most on-point source: a jet above 2.2 m/s in only 12 of them, prominent diastolic flow in the
+arch *upstream* of the obstruction in coarctation, and — the cleanest discriminator — a
+**systolic-only** proximal-arch signal in interrupted arch, with no diastolic component. Sanders
+found the descending-aortic profile *indistinguishable from controls* when the duct supplies it.
+But Wisotzkey found diastolic continuation of flow **not** associated with arch obstruction, so the
+run-off sign is contested and must not be used as a hard discriminator.
+
+**The interrupted-arch evidence is close to empty.** Of roughly 97 papers, essentially all are
+surgical outcome series or anatomic/echo-morphology studies; there are no pre-operative
+haemodynamics. Every numeric IAA row is either n = 1, non-neonatal, or borrowed from the
+coarctation set and graded C. The set says so row by row rather than smoothing it over.
+
+## What is missing
+
+No usable source exists, at any age, in either lesion, for:
+
+- **Pre- and post-ductal mean arterial pressure on PGE1** — the number this set most wanted. The
+  only direct evidence is a single 1981 catheterisation (Norwood, n = 1, type C interruption) in
+  which a 20 mmHg gradient was abolished to zero when the duct opened, and **those numbers could
+  not be verified at source**.
+- Cardiac output, left and right ventricular output, the division of output between upper and lower
+  body, and the fraction of combined output carried by the duct.
+- Duct diameter at the pulmonary end, and ductal Doppler velocity or waveform, on PGE1 in a term
+  neonate — even though duct diameter is the lever this whole set turns on.
+- Pulmonary artery pressure in a pre-operative term neonate. The 62 ± 8 mmHg figure sometimes
+  quoted for IAA comes from 1–15-year-olds with established pulmonary vascular disease and **must
+  not be used**.
+- LV systolic pressure, LV end-diastolic pressure, left atrial pressure, mitral regurgitation.
+- Paired pre- and post-ductal blood gases; haemoglobin; heart rate; renin or angiotensin.
+- For IAA additionally: Qp:Qs, PA saturation, absolute VSD dimensions, and any cohort blood gas,
+  lactate or creatinine value.
+
+**Base excess** deserves its own warning. The only cohort figure (−1.8 ± 1.8 alongside a lactate of
+5.78 and a pH of 7.24) is internally inconsistent — a base deficit of −10 would be expected — so it
+is either mislabelled, sign-flipped, or measured after bicarbonate. Derive base excess from the
+modelled lactate and pH instead of targeting it.
+
+**Unverified at source**, and flagged as such in the JSON: Norwood & Stellin 1981 (the 20 → 0 mmHg
+abolition) and Freed 1981 (the 45 → 9 mmHg response to PGE1 and the ~96-hour responsiveness
+cut-off). Worth obtaining before this set is relied on further, in priority order: **Lang 1977**
+(J Pediatr 91:805–7, the original interrupted-arch-on-PGE1 case, indexed under *Blood Pressure*),
+**Granelli 2005** (Acta Paediatr 94:1590–6, whose per-patient table probably holds the
+coarctation-on-prostaglandin saturations), **Norwood 1981**, **Sreeram 1993**, and **Hirano 2018**
+(pre- and post-banding catheterisation in 9 interrupted arches).
+
+## Acceptance tests the literature can support
+
+These are the checks worth building the scenario against, in rough order of how much they would
+tell us:
+
+1. **No mean pre/post-ductal gradient at a wide duct**, with a gradient appearing only as the duct
+   restricts.
+2. **A pre-minus-post saturation split of essentially zero** in isolated coarctation (−2 to +2),
+   larger but still modest in interrupted arch (−2 to +6), and **able to reverse** in IAA.
+3. **A gradient that narrows rather than widens once the left ventricle decompensates.** This is
+   Hysko's central finding — the gradient is bounded by what the ventricle can generate, not by the
+   geometry. If the model's flow-dependent pressure drop produces this without being tuned for it,
+   that is real corroboration rather than a fitted result. **It does not** — see "The ventricle that
+   does not fail" below. This is the one acceptance test on this list that the build fails, and it
+   fails for a stated reason.
+4. **Lactate rises before pH falls.** Documented in the only serial case (lactate 4 mmol/L with no
+   significant acidosis *before* closure) and consistent with the cohorts separating more strongly
+   on pH < 7.2 than on lactate.
+5. **A normal, control-like descending-aortic Doppler profile while the duct is wide**, turning
+   into upstream-arch diastolic flow as it closes — treated as a soft expectation, given Wisotzkey.
+6. **Systolic-only proximal-arch flow in IAA** versus prominent diastolic flow in coarctation.
+7. **Gut and kidney before heart.** The mesenteric and renal beds hang off the descending aorta in
+   this model, so ductal closure should show as falling SMA and renal flow and falling urine output
+   before the global numbers move.
+
+## The three states are not reached on the same timescale
+
+The duct is one lever, but its consequences arrive at very different speeds, and the `_closed` rows
+are where that matters. Closing the duct redistributes **flow** within a single beat; urine output
+reaches zero within the first simulated minute; but pH and lactate take tens of minutes to hours.
+The closed-state literature measures the slow ones, because those babies present after a duct that
+shut at home — so reading `ph_closed` and `lactate_closed` a few seconds after closure measures
+nothing except the fact that blood takes time to turn acid.
+
+The reference set therefore declares its own requirement, `closed_settle_s: 1800`, which
+`probe_term_reference.mjs` honours before reading any `_closed` row (`--closed-settle` overrides it).
+Thirty simulated minutes is the shortest settle that reaches the published ranges:
+
+| simulated time after closure | pH | lactate | base excess | urine |
+|---|---|---|---|---|
+| 60 s | 7.38 | 1.56 | −2.5 | 0 |
+| 5 min | 7.37 | 2.00 | −3.0 | 0 |
+| 15 min | 7.35 | 2.50 | −3.7 | 0 |
+| **30 min** | **7.35** | **2.70** | **−4.2** | **0** |
+| 1 h | 7.33 | 2.78 | −5.0 | 0 |
+| 8 h | 7.20 | 3.02 | −11.5 | 0 |
+
+This costs real time to measure: the engine steps at 0.5 ms and the scenario has 71 models, so 30
+simulated minutes is roughly 255 million model-steps — around 40 % of the whole probe run on its
+own. The curve past 30 minutes is shallow, so a longer settle buys depth that no row tests. **Do not
+lengthen it without a measured reason.**
+
+## The ventricle that does not fail
+
+Two `_closed` rows do not pass, and they are **one** shortfall rather than two. The probe reports
+them as `lim` (a documented limitation) instead of `HIGH`, with the explanation carried on the row
+itself, so that they stay visible without being mistaken for an open calibration failure.
+
+| row | reference | model at 30 min | at 8 h |
+|---|---|---|---|
+| `grad_sys_closed` | 27.3 ± 12.8 (12–42) | 78.6 | 76 |
+| `lv_ef_closed` | 41.7 ± 7.0 (30–52) | 56.3 | 55 |
+
+The clinical reason these two belong together is Hysko's central finding, listed as acceptance test
+3 above: **the arm-leg gradient is bounded by what the left ventricle can drive across the shelf, not
+by the geometry of the shelf.** A ventricle that has failed cannot generate a large gradient, which
+is why the shocked arm measured the same gradient as the stable arm. Our ventricle keeps EF at 56 %,
+so it keeps driving ~79 mmHg across the isthmus. Fix the ejection fraction and the gradient follows;
+they cannot be addressed separately.
+
+What the model *does* reproduce on closure is the haemodynamic and metabolic collapse: lower-body
+flow falls from 90 to 39 mL/kg/min within a beat, urine output stops in the first minute, mesenteric
+and renal flow fall before any global number moves, and a progressive metabolic acidosis develops on
+the curve tabulated above. What it does not reproduce is the **contractile** collapse. Over 8
+simulated hours the afterload load factor only reaches 0.93 and `remodel_e` 0.95, with `remodel_tc`
+at 86 400 s — so this is not a settle-length problem that more simulated time would solve. The
+afterload-failure path in `HeartChamber` is simply slower than the clinical course, in which a
+ventricle decompensates over hours.
+
+This is deliberately not chased. The lever that would change it, `HeartFunction.stress_deadband`, is
+shared by every validated scenario in the repository; retuning it to make one lesson intervention
+hit its target would put roughly twenty calibrated patients back on the bench. The closed state is
+reached by a user narrowing the duct in a running model — it is a lesson intervention, not a shipped
+scenario — so the proportionate response is to document the boundary rather than move it.
+
+**What this means for teaching.** The model is sound for the *pre-failure* half of the deterioration
+— the half Awasthy's serial case documents, gradient 30 → 64 mmHg — and overstates the gradient in
+frank shock. A lesson can legitimately ask a learner to watch the gradient climb, the pulses
+disappear, the urine stop and the lactate rise. It should not ask them to recognise the *late*,
+paradoxically narrow gradient of a failing ventricle, because this model does not produce it.
+
+## Two cautions for scenario design
+
+**Ductal closure is not cleanly reversible.** Restarting PGE1 after the duct has shut did not work
+in 6 of Hysko's 10 patients, and barely widened the duct in 2 more, *despite higher doses* than the
+stable patients received; the authors conclude that duct responsiveness is "more adequate and
+prognostically decisive than pressure gradients". The clean 24–48 h recovery of ventricular
+function in the literature belongs to **mechanical** relief (balloon, stent, surgery), not to
+reopening the duct. A lesson that lets the user close the duct and then rescue the baby with PGE1
+is teaching something the evidence does not support.
+
+**The collapse is fast and under-documented.** The only serial observation anywhere is a single
+13-day-old whose gradient went from 30 to 64 mmHg and whose ejection fraction fell to 45 % in
+**twelve hours** after spontaneous closure. No cohort has serial pH, lactate, blood pressure or
+ejection fraction across the deterioration. Any hour-scale time course in the model is extrapolation
+from that one case, and should be documented as such.
+
+---
+
+## Sources
+
+The full citation, DOI, PMID and verification status of every source is carried in the `sources`
+block of each JSON, and the reasoning behind each number is in that row's `notes` field. The
+backbone references are:
+
+- **Hysko K et al.** *JACC Adv* 2023;2(3):100326. PMID 38939588.
+- **Rudolph AM.** *Congenital Diseases of the Heart*, 3rd ed, 2009, ch. 12.
+- **Zou R et al.** *Congenit Heart Dis* 2021;16(2). DOI 10.32604/CHD.2021.015050 — peer-reviewed
+  but **not PubMed-indexed**; graded accordingly.
+- **Sreeram N et al.** *Int J Cardiol* 1993;40(2):101–10. PMID 8349371.
+- **de-Wahl Granelli A et al.** *BMJ* 2009;338:a3037. PMID 19131383.
+- **Awasthy N et al.** *Ann Pediatr Cardiol* 2010;3(2):181–3. PMID 21234202.
+- **Lee JY.** *Korean J Pediatr* 2010;53(6):669–79. PMID 21189937.
+
+````
+
 ### FILE: explain-engine/docs/Container.md
 
 ````markdown
@@ -11643,6 +12066,7 @@ The reusable physical primitives every component model is built from.
 | [Circulation](./Circulation.md) | High-level circulation orchestrator; wires/scales the systemic & pulmonary network. |
 | [Shunts](./Shunts.md) | Intracardiac/extracardiac shunts (foramen ovale, VSD, intrapulmonary). |
 | [Pda](./Pda.md) | Ductus arteriosus: viscous (cone) + Bernoulli resistance on `AAR_DA`, drug-modulated diameter, Doppler velocity envelope. |
+| [Coarctation](./Coarctation.md) | Juxtaductal coarctation shelf: ductal tissue narrowing the aortic isthmus as the duct constricts, writing a Poiseuille penalty onto `AD`. |
 | [Placenta](./Placenta.md) | **Fetal** placenta: cord, villous circulation and exchange with a fixed maternal pool. |
 | [MaternalPlacenta](./MaternalPlacenta.md) | **Maternal** intervillous-space bed / spiral-artery perfusion. *(experimental)* |
 | [Uterus](./Uterus.md) | Uterine circulation + pregnancy adaptation + contractions/labor (IUP waveform, MVU). *(experimental)* |
@@ -11734,6 +12158,7 @@ Not tied to a single class — physiology/clinical background and scenario-build
 | [Fetus36wkReference](./Fetus36wkReference.md) | Reference values for a healthy fetus in utero at 36+0 weeks (2.7 kg), on the 24-week route: gases interpolated between Siggaard-Andersen's weeks 30 and 40, Kiserud's placental share after 32 weeks, the maternal pool from `adult_female_pregnant_36wk`; the matching JSON for validating `fetus_36wk`. |
 | [HlhsReference](./HlhsReference.md) | Textbook targets and the validated values for `hlhs`: stable 48 h HLHS (mitral + aortic atresia) on PGE1, generated by `scripts/_make_hlhs.mjs`. |
 | [TofReference](./TofReference.md) | Literature reference values for tetralogy of Fallot at 72 h in four grades (pink, moderate, severe on PGE1, pulmonary atresia), built on Rudolph ch 14, with the matching JSONs for validating `tof_pink`, `tof`, `tof_severe`, `tof_pa`. |
+| [CoarctationReference](./CoarctationReference.md) | Literature reference values for aortic arch obstruction at 72 h, built on Rudolph ch 12 and Hysko 2023: one patient at three duct states (wide on PGE1, restricted, closed), with the matching JSONs for validating `coarctation` and `iaa`. |
 | [chd_duct_fo_dependent](./chd_duct_fo_dependent.md) | Duct- & foramen-ovale-dependent CHD taxonomy, lesion catalog, engine-lever mapping, build roadmap, bibliography. |
 
 ```
@@ -16637,12 +17062,35 @@ Here the left-heart outflow to the body is obstructed or absent, so systemic per
   **✅ BUILT** as `critical_as` (validator `probe_as.mjs`). Calibrated (left-sided mirror of `critical_ps`): **pressure-loaded, failing LV** (peak ≈ 127 mmHg, 83 mmHg trans-valvular gradient — a low-flow/low-gradient state) with reduced antegrade aortic flow (≈ 190 mL/min) while the **duct supplies ~40% of systemic flow** (R→L ≈ 125 mL/min, PA→aorta — close it → systemic shock); **differential cyanosis** (pre-ductal SpO₂ ≈ 96% from the LV-fed upper body vs post-ductal ≈ 85% from the duct-fed lower body); mild LA congestion (≈ 7.5 mmHg) decompressing L→R across the FO; low MAP (≈ 39) with compensatory tachycardia — the decompensating low-output picture. Levers: `LV_AA.r_for: 8000` (patent — not atretic, contrast HLHS), `Heart.cont_factor_left: 0.4` (failing LV — keeps the peak realistic ~110–130 not ~190 and deepens duct-dependence + differential cyanosis), `Pda.diameter_relative: 1.0`, `diameter_fo: 2.5` / `fo_lr_factor: 4` (modest L→R LA decompression). Aortic valve patent → no engine change. *Same modeling caveat as critical PS:* the realistic LV peak comes via a failing LV rather than a 190 mmHg hypercontractile one.
 
 - **B3 — Critical coarctation of the aorta.** A discrete narrowing at the isthmus; the lower body is perfused by right→left ductal flow into the descending aorta, and abrupt ductal closure causes shock (Ganigara 2019 [#25]; Egan 2009 [#28]).
-  *Engine:* `AAR_AD.r_for`↑ (or `no_flow` for near-atretic); `Pda` open feeding the lower body. **Buildable with a wiring note** — see B3/B4 caveat in [§3](#3-engine-lever-summary--limitations).
-  **✅ BUILT** as `coarctation` (validator `probe_coarc.mjs`). Calibrated: a tight but patent isthmus gives the hallmark **pre/post-ductal pressure gradient** (upper body 101/55 vs lower 30/16, ≈ 55 mmHg mean — upper-body hypertension / weak femorals), a duct-dependent lower body (an antegrade isthmus trickle ≈ 130 mL/min plus the duct R→L ≈ 15 mL/min), and **differential cyanosis** (pre-ductal 97% vs post-ductal 87%). *Two engine facts resolved the wiring note (both JSON-only, no code change):* (1) re-point the duct to the descending aorta — `Pda.components.AAR_DA.comp_from: "AD"` (the `Pda` model drives whatever endpoints its resistor names, so the duct desaturates only the lower body → correct differential cyanosis); (2) the isthmus lever is **`Circulation.components.AD.r_for`** (= 30000 here), *not* `AAR_AD.r_for` — the `AD` BloodVessel adopts its same-named input resistor `AAR_AD` and overwrites `r_for` with `AD.r_for_eff` every step, so a direct edit to `AAR_AD.r_for` is wiped.
+  *Engine:* the isthmus via `Circulation` `AD.r_for`↑ (`no_flow` for near-atretic), `Pda` open and re-pointed to feed the lower body, plus the [`Coarctation`](./Coarctation.md) model so the shelf constricts with the duct. **Needed one new component model** — see B3/B4 in [§3](#3-engine-lever-summary--limitations).
+  **✅ BUILT** as `coarctation` (validators `probe_coarc.mjs` and `probe_term_reference.mjs --ref coarctation.json`). **Rebuilt 2026-12-22 by `scripts/_make_coarc.mjs`; the archived 2026 build was on the old engine and its physiology was wrong — see the correction note below.** The patient is calibrated to the *deceptively stable* state: duct wide open on PGE1, upper body 78/39 (mean 58) against a lower body at mean 53, a **mean gradient of 4.9 mmHg and a systolic gradient of 10**, saturations 96.5 pre and 96.3 post — a **saturation split of 0.2** — isthmus jet velocity 1.9 m/s, LV EF 69, lower-body flow 91 mL/kg/min. Clinically near-invisible, which is the teaching point.
+
+  **One patient, three states.** The derived states are reached by narrowing the duct in the running model, not by loading another scenario, so duct diameter is the single lever that walks the baby along the clinical spectrum: *restricted* (the state the published PGE1 cohorts were actually in, their ducts having largely failed to reopen) gives a systolic gradient of 37, jet 2.6 m/s, EF 63; *closed* gives a systolic gradient of 79, EF 56, and — measured after 30 simulated minutes, not seconds — pH 7.34, lactate 2.7, anuria, and lower-body flow down to 39 mL/kg/min.
+
+  **⚠️ CORRECTION to the archived build described in earlier versions of this section.** It reported a 55 mmHg mean gradient *and* a 97/87 % saturation split *simultaneously*. Those two findings are **anti-correlated**, not concurrent: Rudolph's figures and Hysko's cohort both show that a wide duct gives a small gradient with equal saturations, while a gradient appears only as the duct restricts — and the split follows the duct's share of lower-body perfusion, not the severity of the shelf. A build showing both at once is describing a patient who cannot exist. See [CoarctationReference](./CoarctationReference.md).
+
+  **Engine change required — this lesion is NOT JSON-only.** A fixed isthmus resistance reproduces the clinical arc **backwards**: closing the duct *lowered* the gradient, because an open duct adds a left-to-right steal through the isthmus. The resolution is anatomical — the shelf is ductal tissue, so the duct must drive the isthmus resistance — and it needed a new component model, [`Coarctation`](./Coarctation.md), which maps duct patency onto an isthmus lumen and charges both a Poiseuille and a Bernoulli term. With it the arc runs the right way: 6.6 → 25.8 → 56.5 mmHg as the duct shuts. The JSON-only parts still hold: the duct is re-pointed to the descending aorta with `Pda.components.AAR_DA.comp_from: "AD"`, and the isthmus lever is `Circulation.components.AD.r_for`, *not* `AAR_AD.r_for` — the `AD` BloodVessel adopts its same-named input resistor and overwrites `r_for` every step, so a direct edit to the resistor is wiped.
+
+  **Known limitation:** the closed-duct gradient (79) and ejection fraction (56) overshoot their references (27 and 42). These are one shortfall, not two — Hysko's finding is that the gradient is bounded by what the ventricle can drive across the shelf, so a ventricle that does not fail keeps driving a large gradient. Deliberately not chased; see "The ventricle that does not fail" in [CoarctationReference](./CoarctationReference.md).
 
 - **B4 — Interrupted aortic arch (IAA).** The aortic arch is discontinuous; the descending aorta is perfused entirely through the duct. Almost always with a VSD and a strong association with 22q11 deletion (DiGeorge). PGE1 "revolutionized" its management (Jonas 2015 [#29]; Burbano-Vera 2018 [#30]).
-  *Engine:* `AAR_AD.no_flow = true`; `Shunts.diameter_vsd`; ductal lower-body path. **Buildable with rewire** (same caveat as B3).
-  **✅ BUILT** as `iaa` (same builder as `coarctation`) — interruption is **`Circulation.components.AD.no_flow = true`** (the `AD` vessel propagates `no_flow` to the `AAR_AD` isthmus resistor). The lower body is **entirely duct-dependent** (isthmus flow = 0, duct R→L ≈ 210 mL/min into the descending aorta), with the characteristic **VSD** (`diameter_vsd: 4`, L→R ≈ 780 mL/min) and **differential cyanosis** (pre-ductal 97% vs post-ductal 84%). Same duct re-point as B3. 22q11/DiGeorge association is clinical context only (not modeled).
+  *Engine:* `AD.no_flow = true` (the `AD` vessel propagates it to `AAR_AD`); `Shunts.diameter_vsd`; ductal lower-body path; pulmonary resistance as the lower body's perfusion lever. **JSON-only** — unlike B3 it needs no new model, because the arch is simply absent rather than ductally constricted.
+  **✅ BUILT** as `iaa` (same builder as `coarctation`; validator `probe_term_reference.mjs --ref iaa.json`). The interruption is **`Circulation.components.AD.no_flow = true`** (the `AD` vessel propagates `no_flow` to the `AAR_AD` isthmus resistor), with the same duct re-point as B3 and a non-restrictive `Shunts.diameter_vsd: 6`. Subvalvar left ventricular outflow obstruction is included (`LV_AA.diameter_factor_ps: 0.6`) because it is characteristic of type B: the posterior-malalignment VSD pushes the outlet septum into the LV outflow tract. Antegrade isthmus flow is **zero by definition** and the lower body is perfused entirely right-to-left through the duct at 84 mL/kg/min; Qp:Qs 1.45, MAP 54, EF 71, saturations 94.4 pre and 79.3 post.
+
+  **The arch obstruction makes two separate circulations, and that is the design constraint.** With the arch discontinuous the lower body is perfused at whatever pressure the *right* ventricle sustains, set by how much of its output runs off into the lungs in diastole — not by the duct, which drops only 0.7 mmHg at this flow (widening it to 8 or 10 mm changes nothing). **Pulmonary vascular resistance is therefore the lower body's lever, at ×2.0.** An earlier build left it at the term baby's ×1.0 and starved the lower body: 71 mL/kg/min against a healthy 110, descending aortic mean 44 against an ascending 56, and inferior caval blood returning 57 % saturated. That contradicts Rudolph, who says that while the duct is widely patent "no blood pressure difference is noted between the arms and legs". It is also his own mechanism — a large systemic-to-pulmonary communication impedes the normal decline of pulmonary vascular resistance — so this patient, with a 6 mm VSD *and* a wide duct, should hold PVR up **more** than the coarctation patient (×1.5), not less.
+
+  **The saturation split is about which arm, not which blood.** This build reads 15 points pre-minus-post, and that is correct *for the anatomy it models*. Rudolph: "in type B interruption both arms will have higher oxygen saturations. However, if the right subclavian artery has an anomalous origin from the descending aorta, the saturation will be the same as in the legs." An aberrant right subclavian — common in type B, and unreported by the screening studies — makes the **right arm post-ductal too**, collapsing the measured split to near zero. `Monitor.sao2_pre` hangs off the ascending aorta, so this scenario is type B **without** an aberrant subclavian. A build with one would need a near-zero target. Note also the trade-off: holding PVR at ×2.0 buys lower-body perfusion at the cost of post-ductal saturation, which is why the split is at the wide end of its range.
+
+  **The animated heart follows Basel's "Interrupted aortic arch Type II with ventricular septal defect"**
+  (chd-diagrams.com id 86, `050_2`), which is the figure that matches this patient - type B with a VSD.
+  It breaks between the left common carotid and the left subclavian, so the **left subclavian hangs off
+  the duct-fed segment** and is drawn with descending-aortic blood rather than ascending. Note what that
+  implies clinically and what the model cannot say: with the arch interrupted at type B, the LEFT ARM is
+  post-ductal, so a left-arm saturation reads with the legs, not with the right arm. The model lumps the
+  upper body, so it has no separate left-arm value - the drawing shows the anatomy, the numbers do not
+  resolve it.
+
+  22q11/DiGeorge association is clinical context only (not modelled).
 
 ### C. Duct- and FO-dependent mixing
 
@@ -16676,12 +17124,12 @@ These lesions depend on an **obligatory atrial-level shunt**; a restrictive or i
 | Valve regurgitation | lower `r_back` (e.g. tricuspid for Ebstein) |
 | TGA outflow swap | enable `RV_AA` + `LV_PA`, disable `RV_PA` + `LV_AA` (pre-wired) |
 | Chamber hypoplasia / dysfunction | `Heart.cont_factor_left/right`, `relax_factor_*`, chamber `el_min` / `u_vol`; `HeartFunction` load-induced contractility |
-| Arch obstruction | `Circulation` `AAR_AD` / `AA_AAR` → `r_for`↑ or `no_flow` |
+| Arch obstruction | `Circulation` `AD` / `AA_AAR` → `r_for`↑ or `no_flow` (the `AD` vessel owns the `AAR_AD` resistor). A *coarctation* additionally needs the `Coarctation` model so the shelf tracks the duct |
 | Qp:Qs / PVR-SVR balance | pulmonary (`PAAL` / `PAAR` / `LL_ART` / `RL_ART`) and systemic bed resistances |
 
 **Needs minor rewiring (JSON, possibly one small helper):**
 
-- ~~**Descending-aorta ductal path (B3 coarctation, B4 IAA).**~~ **RESOLVED — JSON-only, no helper needed.** Re-point the duct with `Pda.components.AAR_DA.comp_from: "AD"` (the `Pda` model drives whatever endpoints its resistor names). The isthmus lever is `Circulation.components.AD.r_for` (coarctation) / `AD.no_flow` (IAA), because the `AD` BloodVessel adopts its same-named input resistor `AAR_AD` and overwrites it each step. Both `coarctation` and `iaa` are built this way.
+- ~~**Descending-aorta ductal path (B3 coarctation, B4 IAA).**~~ **RESOLVED — the wiring is JSON-only.** Re-point the duct with `Pda.components.AAR_DA.comp_from: "AD"` (the `Pda` model drives whatever endpoints its resistor names). The isthmus lever is `Circulation.components.AD.r_for` (coarctation) / `AD.no_flow` (IAA), because the `AD` BloodVessel adopts its same-named input resistor `AAR_AD` and overwrites it each step. Both `coarctation` and `iaa` are built this way. **But the wiring was not the whole problem:** coarctation also needed a new component model, [`Coarctation`](./Coarctation.md), because a *fixed* isthmus resistance reproduces the clinical arc backwards — an open duct steals left-to-right through the isthmus, so closing it lowers the gradient. The shelf is ductal tissue and must be driven by the duct. IAA needs no such model (the arch is simply absent), but it does need pulmonary resistance as its lower-body lever (see B4).
 - ~~**Anomalous pulmonary venous drainage (D1 TAPVC).**~~ **RESOLVED — JSON-only.** `PV_LA.comp_to: "SVC"` (free-standing resistor; the `LA` chamber doesn't adopt it, so `comp_to` and `r_for` both set directly). Built as `tapvc` / `tapvc_obstructed`.
 
 **Genuine engine limitations — document and scope separately:**
@@ -16704,7 +17152,7 @@ Each scenario follows the established workflow used for the CDH and PDA families
 - **Critical aortic stenosis** (B2) — ✅ **built** (`critical_as`).
 
 **Tier 2 — build after a small rewire helper:**
-- **Coarctation** (B3) + **IAA** (B4) — ✅ **built** (`coarctation`, `iaa`); the descending-aorta ductal path turned out JSON-only (re-point `AAR_DA.comp_from` to `AD`).
+- **Coarctation** (B3) + **IAA** (B4) — ✅ **built** (`coarctation`, `iaa`), rebuilt 2026-12-22 on the current engine with a literature reference set ([CoarctationReference](./CoarctationReference.md)). The descending-aorta ductal path turned out JSON-only (re-point `AAR_DA.comp_from` to `AD`), but coarctation needed one new component model, [`Coarctation`](./Coarctation.md), to make the shelf constrict with the duct.
 - **TAPVC** (D1) — ✅ **built** (`tapvc` + `tapvc_obstructed`); the pulmonary-venous rewire was JSON-only (`PV_LA.comp_to`).
 - **Tricuspid atresia** (A4) — ✅ **built** (`tricuspid_atresia`).
 - **PA + VSD** (A2) — ✅ **built** (`pa_vsd`, without MAPCAs).
@@ -18897,6 +19345,7 @@ export { Placenta } from "./component_models/Placenta";
 export { MaternalPlacenta } from "./component_models/MaternalPlacenta";
 export { Shunts } from "./component_models/Shunts";
 export { Pda } from "./component_models/Pda";
+export { Coarctation } from "./component_models/Coarctation";
 
 export { Heart } from "./component_models/Heart";
 export { Mob } from "./component_models/Mob";
@@ -19987,10 +20436,12 @@ Available scenarios are listed in `public/model_definitions/index.json`.
   "adult_female_pregnant_30wk",
   "adult_female_pregnant_36wk",
   "adult_male",
+  "coarctation",
   "fetus_24wk",
   "fetus_30wk",
   "fetus_36wk",
   "hlhs",
+  "iaa",
   "term_neonate_12h",
   "term_neonate_1h",
   "term_neonate_24h",
