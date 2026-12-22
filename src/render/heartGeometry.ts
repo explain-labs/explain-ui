@@ -276,6 +276,27 @@ export interface Tube {
 }
 const tube = (pts: Pt[], width: number): Tube => ({ line: spline(pts, false, 12), width });
 
+/**
+ * A place on a vessel's own line: the point nearest `to`, stepped `back` design px along the line
+ * towards its start, with the unit tangent there. A narrowing has to be positioned this way rather
+ * than from a written-down coordinate - give it a fixed point and the first time the vessel's course
+ * is edited the waist is left sitting beside the vessel instead of across it.
+ */
+function placeOn(t: Tube, to: Pt, back = 0): { center: Pt; along: Pt } {
+  const l = t.line;
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < l.length; i++) {
+    const d = (l[i].x - to.x) ** 2 + (l[i].y - to.y) ** 2;
+    if (d < bestD) [bestD, best] = [d, i];
+  }
+  let i = best;
+  for (let left = back; i > 0 && left > 0; i--) left -= Math.hypot(l[i].x - l[i - 1].x, l[i].y - l[i - 1].y);
+  const [a, b] = [l[Math.max(0, i - 1)], l[Math.min(l.length - 1, i + 1)]];
+  const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return { center: l[i], along: pt((b.x - a.x) / d, (b.y - a.y) / d) };
+}
+
 const SEPTUM_SHIFT = 55; // design px per unit of `septum`
 
 /** The ring at the start of a vessel: square to it and as wide as its lumen, so valve and vessel fit. */
@@ -517,11 +538,13 @@ export function outline(s: HeartShape): HeartOutline {
   // the crossing between the left pulmonary artery and the left main bronchus is exactly where this type
   // obstructs (Xiang 2022, Rudolph ch. 13), so the pinch is drawn at the crossing point.
   const wPvc = tapvc ? clamp(px(s.pvc, 72), 22, 72) : 0;
-  // The waist sits just BELOW where the left pulmonary artery crosses, not on it. The artery is drawn
-  // over the vein - which is right, since the vein is caught between the artery in front and the left
-  // main bronchus behind, and that vice is what pinches it - so a narrowing placed on the crossing
-  // itself would be hidden by the very artery that causes it.
-  const PVC_WAIST = pt(924, 404);
+  // Where the left pulmonary artery crosses the ascending limb. The waist is put on the vein's own
+  // line near here and then stepped BACK down it, clear of the artery: the artery is drawn over the
+  // vein - which is right, since the vein is caught between the artery in front and the left main
+  // bronchus behind, and that vice is what pinches it - so a narrowing placed on the crossing itself
+  // is hidden by the very artery that causes it.
+  const PVC_CROSS = pt(912, 319);
+  const PVC_BACK = 74; // design px down the vein from the crossing: half the artery, plus the waist
   // The four veins CONVERGE on the two ends of the confluence instead of running in level with it: a
   // confluence at the height of the veins reads as one long pipe laid across the picture, which is what
   // the first attempt drew. Coming in steeply from above and below makes them meet something.
@@ -542,16 +565,17 @@ export function outline(s: HeartShape): HeartOutline {
         // vertical vein its length, and the vertical vein's long climb past the left pulmonary artery
         // is both the anatomy and the site of the obstruction.
         confluence: tube([pt(426, 486), pt(560, 460), pt(690, 454), pt(800, 462), pt(858, 486)], wPvc * 0.62),
-        // One vessel, from the right end of the confluence to the inside of the caval vein: out into the
-        // clear margin, up past the left pulmonary artery, over the top in front of the arch branches
-        // where the left brachiocephalic vein really runs, and down into the cava. Enough points that
-        // the spline keeps every bend round - two straight limbs meeting at a corner is what made the
-        // first attempt look like plumbing.
-        // Drawn at the BACK, so it runs behind the left atrium, the aorta and the arch branches and is
-        // interrupted wherever they cross it. That is what lets it take a short route close in instead
-        // of a long one round the outside: hidden stretches read as depth, where a vessel threading the
-        // margin read as a frame around the picture. Its far end runs well down inside the caval vein,
-        // which is drawn later and closes over it.
+        // One vessel from the left end of the confluence to the inside of the caval vein, not a
+        // vertical vein and an innominate vein butted together: drawn as two, each got a wall all
+        // round and the corner between them read as plumbing. Splined through enough points to keep
+        // every bend round.
+        //
+        // It is drawn at the BACK, so the left atrium, the pulmonary artery, the aorta and its
+        // branches all pass in front of it and interrupt it. That is what lets it take a short route
+        // close in: hidden stretches read as depth, where a vessel threading the outer margin to stay
+        // clear of the arch read as a frame around the picture. (The left brachiocephalic vein really
+        // crosses in FRONT of the arch branches; behind them is a deliberate choice for legibility.)
+        // Its far end runs well down inside the caval vein, which is drawn later and closes over it.
         vein: tube(
           [
             pt(856, 486), pt(896, 456), pt(912, 408), pt(916, 340), pt(910, 262),
@@ -560,11 +584,17 @@ export function outline(s: HeartShape): HeartOutline {
           ],
           wPvc,
         ),
-        waist:
-          s.pvcLumen > 0 && s.pvcLumen < s.pvc * 0.96
-            ? { center: PVC_WAIST, along: pt(0.14, -0.99), vessel: wPvc, lumen: clamp(px(s.pvcLumen, wPvc * 0.92), 4, wPvc * 0.92) }
-            : null,
+        waist: null as Waist | null, // set below, from the vein's own line
       };
+  // The narrowing is placed on the vein AFTER it is built, from its own line, so it stays across the
+  // vessel wherever that line is next moved.
+  if (pvc && s.pvcLumen > 0 && s.pvcLumen < s.pvc * 0.96) {
+    pvc.waist = {
+      ...placeOn(pvc.vein, PVC_CROSS, PVC_BACK),
+      vessel: wPvc,
+      lumen: clamp(px(s.pvcLumen, wPvc * 0.92), 4, wPvc * 0.92),
+    };
+  }
 
   const aortaWhole = hlhs ? aortaLine.slice(rootEnd - 2) : aortaLine;
   const aortaMain = interrupted ? aortaLine.slice(0, archEndsAt) : aortaWhole;
