@@ -6861,6 +6861,407 @@ export const MODEL_INTERFACES: Record<string, InterfaceField[]> = {
       "readonly": true
     }
   ],
+  "PulmonaryVenousConnection": [
+    {
+      "target": "description",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "caption",
+      "readonly": true,
+      "caption": "description"
+    },
+    {
+      "target": "is_enabled",
+      "type": "boolean",
+      "build_prop": true,
+      "edit_mode": "all",
+      "readonly": false,
+      "caption": "enabled"
+    },
+    {
+      "caption": "stenosis lumen (mm)",
+      "target": "diameter_stenosis",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0,
+      "ul": 12,
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": false,
+      "slider": true
+    },
+    {
+      "caption": "channel lumen (mm)",
+      "target": "diameter",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0.1,
+      "ul": 16,
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": false,
+      "slider": true
+    },
+    {
+      "caption": "channel length (mm)",
+      "target": "length",
+      "type": "number",
+      "delta": 1,
+      "factor": 1,
+      "rounding": 1,
+      "ll": 1,
+      "ul": 120,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "stenosis length (mm)",
+      "target": "stenosis_length",
+      "type": "number",
+      "delta": 1,
+      "factor": 1,
+      "rounding": 1,
+      "ll": 0,
+      "ul": 120,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "discharge coefficient",
+      "target": "discharge_coeff",
+      "type": "number",
+      "delta": 0.05,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0.1,
+      "ul": 1,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "stenosis lumen factor",
+      "target": "diameter_stenosis_factor_ps",
+      "type": "number",
+      "delta": 0.05,
+      "factor": 1,
+      "rounding": 3,
+      "build_prop": true,
+      "edit_mode": "factors",
+      "readonly": false
+    },
+    {
+      "caption": "channel lumen factor",
+      "target": "diameter_factor_ps",
+      "type": "number",
+      "delta": 0.05,
+      "factor": 1,
+      "rounding": 3,
+      "build_prop": true,
+      "edit_mode": "factors",
+      "readonly": false
+    },
+    {
+      "caption": "pulmonary venous resistor",
+      "target": "resistor",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "confluence compartment",
+      "target": "inlet",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "pulmonary venous pressure (mmHg)",
+      "target": "pres_in",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "gradient across the channel (mmHg)",
+      "target": "pres_gradient",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "vertical vein jet (m/s)",
+      "target": "velocity_doppler_max",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "flow (mL/min)",
+      "target": "flow",
+      "type": "number",
+      "delta": 1,
+      "factor": 60000,
+      "rounding": 0,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "current stenosis lumen (mm)",
+      "target": "diameter_stenosis_eff",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "build_prop": false,
+      "edit_mode": "extra",
+      "readonly": true
+    },
+    {
+      "caption": "viscous resistance (mmHg*s/L)",
+      "target": "res",
+      "type": "number",
+      "delta": 1,
+      "factor": 1,
+      "rounding": 0,
+      "build_prop": false,
+      "edit_mode": "advanced",
+      "readonly": true
+    }
+  ],
+  "PulmonaryEdema": [
+    {
+      "target": "description",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "caption",
+      "readonly": true,
+      "caption": "description"
+    },
+    {
+      "target": "is_enabled",
+      "type": "boolean",
+      "build_prop": true,
+      "edit_mode": "all",
+      "readonly": false,
+      "caption": "enabled"
+    },
+    {
+      "caption": "maximum flooded fraction",
+      "target": "fraction_max",
+      "type": "number",
+      "delta": 0.05,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0,
+      "ul": 0.9,
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": false,
+      "slider": true
+    },
+    {
+      "caption": "interstitial/lymphatic reserve (mmHg)",
+      "target": "safety_margin",
+      "type": "number",
+      "delta": 0.5,
+      "factor": 1,
+      "rounding": 1,
+      "ll": 0,
+      "ul": 20,
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": false
+    },
+    {
+      "caption": "half-flooding excess pressure (mmHg)",
+      "target": "pres_half",
+      "type": "number",
+      "delta": 0.5,
+      "factor": 1,
+      "rounding": 1,
+      "ll": 0.5,
+      "ul": 40,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "filling time constant (s)",
+      "target": "tau_fill",
+      "type": "number",
+      "delta": 10,
+      "factor": 1,
+      "rounding": 0,
+      "ll": 1,
+      "ul": 7200,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "clearing time constant (s)",
+      "target": "tau_clear",
+      "type": "number",
+      "delta": 60,
+      "factor": 1,
+      "rounding": 0,
+      "ll": 1,
+      "ul": 86400,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "capillary reflection coefficient",
+      "target": "sigma",
+      "type": "number",
+      "delta": 0.01,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0,
+      "ul": 1,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "oncotic pressure at reference albumin (mmHg)",
+      "target": "oncotic_base",
+      "type": "number",
+      "delta": 0.5,
+      "factor": 1,
+      "rounding": 1,
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "reference albumin (g/L)",
+      "target": "albumin_ref",
+      "type": "number",
+      "delta": 0.5,
+      "factor": 1,
+      "rounding": 1,
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "left lung capillary bed",
+      "target": "bed_left",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "right lung capillary bed",
+      "target": "bed_right",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "flooded left lung (%)",
+      "target": "fraction_left",
+      "type": "number",
+      "delta": 1,
+      "factor": 100,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "flooded right lung (%)",
+      "target": "fraction_right",
+      "type": "number",
+      "delta": 1,
+      "factor": 100,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "flooding threshold (mmHg)",
+      "target": "pres_threshold",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "left capillary pressure (mmHg)",
+      "target": "pres_cap_left",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "excess over threshold, left (mmHg)",
+      "target": "pres_excess_left",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "extra",
+      "readonly": true
+    },
+    {
+      "caption": "eventual flooded fraction, left (%)",
+      "target": "target_left",
+      "type": "number",
+      "delta": 1,
+      "factor": 100,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "extra",
+      "readonly": true
+    },
+    {
+      "caption": "plasma oncotic pressure (mmHg)",
+      "target": "oncotic_plasma",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "extra",
+      "readonly": true
+    }
+  ],
   "Pda": [
     {
       "target": "description",

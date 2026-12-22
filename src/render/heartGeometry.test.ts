@@ -105,4 +105,31 @@ describe("heart geometry", () => {
       expect([o.lvMuscle, o.aortaRoot]).toEqual([null, null]);
     }
   });
+  it("puts the TAPVC narrowing ACROSS the anomalous vein, wherever that vein runs", () => {
+    // The waist used to be written down as a coordinate, and drifted off the vessel the first time the
+    // vein's course was edited: it ended up drawn beside the vein instead of across it. It is now taken
+    // from the vein's own line, and this is the guard on that.
+    const o = outline({ ...REF, anatomy: "tapvc", pvc: 0.66, pvcLumen: 0.23 });
+    const w = o.pvStenosis!;
+    const v = o.anomalousVein!;
+    expect(w).toBeTruthy();
+    // its centre is a point OF the line, not merely near it
+    expect(v.line).toContainEqual(w.center);
+    // and `along` is the line's own unit tangent there, so the wedges bite in square to the flow
+    expect(Math.hypot(w.along.x, w.along.y)).toBeCloseTo(1);
+    const i = v.line.indexOf(w.center);
+    const [a, b] = [v.line[i - 1], v.line[i + 1]];
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    expect(w.along.x).toBeCloseTo((b.x - a.x) / d);
+    expect(w.along.y).toBeCloseTo((b.y - a.y) / d);
+    // it sits on the ascending limb, below the left pulmonary artery that pinches it there
+    expect(w.center.y).toBeGreaterThan(355);
+    expect(w.center.y).toBeLessThan(440);
+    // and it leaves a lumen, narrower than the vein but never shut
+    expect(w.lumen).toBeGreaterThan(0);
+    expect(w.lumen).toBeLessThan(0.6 * v.width);
+    // a vein with no narrowing has no waist at all
+    expect(outline({ ...REF, anatomy: "tapvc", pvc: 0.66, pvcLumen: 0.66 }).pvStenosis).toBeNull();
+    expect(outline({ ...REF, anatomy: "normal", pvc: 0.66, pvcLumen: 0.23 }).pvStenosis).toBeNull();
+  });
 });

@@ -9,7 +9,8 @@ import type { Read, TintKey } from "./heartTint";
 export type StreamId =
   | "svc" | "ivc" | "tricuspid" | "rvot" | "paTrunk" | "paLeft" | "paRight"
   | "pvRightUp" | "pvRightLow" | "pvLeftUp" | "pvLeftLow" | "mitral" | "lvot" | "ascending" | "arch"
-  | "rvao" | "coronary" | "descending" | "neck0" | "neck1" | "neck2" | "duct" | "fo" | "vsd";
+  | "rvao" | "coronary" | "descending" | "neck0" | "neck1" | "neck2" | "duct" | "fo" | "vsd"
+  | "confluence" | "anomalousVein";
 
 export interface StreamDef {
   id: StreamId;
@@ -50,6 +51,13 @@ export const STREAMS: StreamDef[] = [
   def("descending", ["AAR_AD"], "ao", "ad"),
   def("fo", ["LA_RAIVCI", "LA_RASVC"], "la", "ra"),
   def("vsd", ["VSD"], "lv", "rv"),
+  // tapvc: the anomalous route, all of it carrying the whole pulmonary venous return. PV_LA is the same
+  // resistor as in a normal heart - the lesion is that it has been re-pointed at a systemic vein - so
+  // these three lines and the four pulmonary veins move together, as they must. They run from pulmonary
+  // venous blood towards the caval blood they join, which is the colour change the lesion is about: the
+  // only place in the drawing where oxygenated blood is on the venous side.
+  def("confluence", ["PV_LA"], "pv", "pv"),
+  def("anomalousVein", ["PV_LA"], "pv", "svc"),
 ];
 export const FLOW_PATHS = [...new Set(STREAMS.flatMap((s) => s.flows))].map((m) => `${m}.flow`);
 
@@ -118,6 +126,8 @@ export function streamLines(o: HeartOutline): Partial<Record<StreamId, Line>> {
     out.coronary = l([...o.aortaRoot.line].reverse(), o.aortaRoot.width);
   }
   if (o.duct) out.duct = l(o.duct.line, o.duct.width, o.duct.width2);
+  if (o.confluence) out.confluence = l(o.confluence.line, o.confluence.width);
+  if (o.anomalousVein) out.anomalousVein = l(o.anomalousVein.line, o.anomalousVein.width);
   for (const k of ["fo", "vsd"] as const) {
     const h = o[k];
     if (!h) continue;

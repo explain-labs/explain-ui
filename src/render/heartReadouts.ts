@@ -60,6 +60,11 @@ export function labelsOf(read: Read, edp: { lv: number; rv: number }, anatomy: A
     ivc: { name: "IVC", pressure: "", saturation: sat("ivc") },
   };
   if (anatomy === "hlhs") delete all.lv; // closed off: its numbers mean nothing
+  // tapvc: the pulmonary venous confluence gets its own saturation, because it is the one number that
+  // makes the lesion readable - fully oxygenated blood sitting on the venous side, on its way into the
+  // caval vein instead of into the left atrium. Read it beside SVC, which is the mixture it makes, and
+  // beside LA, which no longer has anything to do with the lungs.
+  if (anatomy === "tapvc") all.pv = { name: "PV", pressure: "", saturation: sat("pv") };
   return all;
 }
 
