@@ -448,11 +448,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
       <div class="w-full lg:w-1/4 min-w-0" data-tour="layout.controls">
         <Tabs v-model:value="controlTab">
           <TabList data-tour="tabs.control">
-            <Tab value="editor" data-tour="tab.control.editor" v-tooltip.top="'Model editor'" aria-label="Model editor">
-              <i class="pi pi-sliders-h"></i>
-            </Tab>
+            <!-- Common tasks first: the nudges a user reaches for at the bedside, before the editor
+                 that exposes every parameter. -->
             <Tab value="tasks" data-tour="tab.control.tasks" v-tooltip.top="'Common tasks'" aria-label="Common tasks">
               <i class="pi pi-bolt"></i>
+            </Tab>
+            <Tab value="editor" data-tour="tab.control.editor" v-tooltip.top="'Model editor'" aria-label="Model editor">
+              <i class="pi pi-sliders-h"></i>
             </Tab>
             <Tab value="ecls" data-tour="tab.control.ecls" v-tooltip.top="'ECLS'" aria-label="ECLS">
               <i class="pi pi-sync"></i>
@@ -471,14 +473,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             </Tab>
           </TabList>
           <TabPanels>
-            <TabPanel value="editor">
-              <div class="flex flex-col gap-3">
-                <ModelEditor />
-              </div>
-            </TabPanel>
             <TabPanel value="tasks">
               <div class="flex flex-col gap-3">
                 <CommonTasksPanel />
+              </div>
+            </TabPanel>
+            <TabPanel value="editor">
+              <div class="flex flex-col gap-3">
+                <ModelEditor />
               </div>
             </TabPanel>
             <TabPanel value="ecls">
@@ -512,11 +514,19 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
       <div class="w-full lg:w-1/2 min-w-0" data-tour="layout.viz">
         <Tabs v-model:value="vizTab">
           <TabList data-tour="tabs.viz">
+            <!-- Order is what a user reaches for first: the heart, then the circulation it drives, then
+                 the two bedside instruments, then the analysis tools. -->
+            <Tab value="heart" data-tour="tab.viz.heart" v-tooltip.top="'Heart'" aria-label="Heart">
+              <i class="pi pi-heart-fill"></i>
+            </Tab>
             <Tab value="diagram" data-tour="tab.viz.diagram" v-tooltip.top="'Diagram'" aria-label="Diagram">
               <i class="pi pi-sitemap"></i>
             </Tab>
-            <Tab value="heart" data-tour="tab.viz.heart" v-tooltip.top="'Heart'" aria-label="Heart">
-              <i class="pi pi-heart-fill"></i>
+            <Tab value="doppler" data-tour="tab.viz.doppler" v-tooltip.top="'Echo Doppler'" aria-label="Echo Doppler">
+              <i class="pi pi-wave-pulse"></i>
+            </Tab>
+            <Tab value="sle6000" data-tour="tab.viz.sle6000" v-tooltip.top="'SLE6000 ventilator'" aria-label="SLE6000 ventilator">
+              <i class="pi pi-tablet"></i>
             </Tab>
             <Tab value="chart" data-tour="tab.viz.chart" v-tooltip.top="'Chart'" aria-label="Chart">
               <i class="pi pi-chart-line"></i>
@@ -530,22 +540,22 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             <Tab v-if="showPanel('builder')" value="builder" data-tour="tab.viz.builder" v-tooltip.top="'Patient builder'" aria-label="Patient builder">
               <i class="pi pi-user-plus"></i>
             </Tab>
-            <Tab value="sle6000" data-tour="tab.viz.sle6000" v-tooltip.top="'SLE6000 ventilator'" aria-label="SLE6000 ventilator">
-              <i class="pi pi-tablet"></i>
-            </Tab>
-            <Tab value="doppler" data-tour="tab.viz.doppler" v-tooltip.top="'Echo Doppler'" aria-label="Echo Doppler">
-              <i class="pi pi-wave-pulse"></i>
-            </Tab>
             <Tab value="docs" data-tour="tab.viz.docs" v-tooltip.top="'Documentation'" aria-label="Documentation">
               <i class="pi pi-book"></i>
             </Tab>
           </TabList>
           <TabPanels>
+            <TabPanel value="heart">
+              <HeartView />
+            </TabPanel>
             <TabPanel value="diagram">
               <Diagram data-tour="diagram.canvas" :highlight="tour.diagramHighlight.value" />
             </TabPanel>
-            <TabPanel value="heart">
-              <HeartView />
+            <TabPanel value="doppler">
+              <DopplerScreen />
+            </TabPanel>
+            <TabPanel value="sle6000">
+              <Sle6000Screen />
             </TabPanel>
             <TabPanel value="chart">
               <RealtimeChart />
@@ -558,12 +568,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             </TabPanel>
             <TabPanel v-if="showPanel('builder')" value="builder">
               <PatientBuilderPanel />
-            </TabPanel>
-            <TabPanel value="sle6000">
-              <Sle6000Screen />
-            </TabPanel>
-            <TabPanel value="doppler">
-              <DopplerScreen />
             </TabPanel>
             <TabPanel value="docs">
               <DocViewer />

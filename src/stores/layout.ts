@@ -7,8 +7,8 @@ import { reactive, ref } from "vue";
 export type LayoutColumn = "control" | "viz" | "monitor";
 
 export const useLayoutStore = defineStore("layout", () => {
-  const controlTab = ref("editor"); // editor | tasks | ecls | resuscitation | pregnancy | scaler | events
-  const vizTab = ref("diagram"); // diagram | heart | chart | loop | chat | builder | sle6000 | doppler | docs
+  const controlTab = ref("editor"); // tasks | editor | ecls | resuscitation | pregnancy | scaler | events
+  const vizTab = ref("diagram"); // heart | diagram | doppler | sle6000 | chart | loop | chat | builder | docs
   const monitorTab = ref("monitoring"); // monitoring | monitor
 
   // read-outs shown on the Heart tab; kept here because the page rebuilds its tabs for every patient
