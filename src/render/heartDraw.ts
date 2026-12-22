@@ -246,7 +246,7 @@ const LABEL_AT: Record<keyof Labels, Pt> = {
 // which is where the aortic and pulmonary labels normally stand, so those two move inboard and the
 // confluence gets the place beside the right pulmonary veins.
 const LABEL_AT_TAPVC: Partial<Record<keyof Labels, Pt>> = {
-  ao: { x: 700, y: 300 }, pa: { x: 560, y: 300 }, pv: { x: 790, y: 258 },
+  ao: { x: 666, y: 256 }, pa: { x: 520, y: 300 }, pv: { x: 430, y: 124 },
 };
 function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number, tapvc: boolean) {
   const size = Math.max(23, 12 / k); // at least 12 px on the screen
@@ -491,16 +491,18 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   // innominate vein crosses in front of the arch branches, which is where the left brachiocephalic vein
   // really runs. Both carry pulmonary venous blood on the venous side of the circulation - the colour
   // the rest of this drawing never has there.
-  if (o.verticalVein && o.innominate) {
-    layer(ctx, [vessel(o.verticalVein, tint.pv), vessel(o.innominate, tint.pv)]);
-    if (o.pvStenosis) shelf(ctx, o.pvStenosis, tint.pv);
-    flow("verticalVein", "innominate");
-  }
+  // The anomalous vein shares the caval layer, and is listed before it so the caval fill closes over the
+  // end that runs inside it: layer() draws every edge, then every wall, then every fill, so the two
+  // become one vessel with no seam and no square end butted against the cava. That junction is the only
+  // place in the Basel figure where the colours mix, and it has to look like a junction.
   layer(ctx, [
+    ...(o.anomalousVein ? [vessel(o.anomalousVein, tint.pv)] : []),
     vessel(o.svc, tint.svc),
     vessel(o.ivc, tint.ivc),
     chamber(o.ra, tint.ra, ATRIUM_WALL, MUSCLE_ATRIUM),
   ]);
+  if (o.pvStenosis) shelf(ctx, o.pvStenosis, tint.pv);
+  flow("anomalousVein");
   flow("svc", "ivc");
   // last, so it traces over whatever covered it
   if (o.confluence) hiddenCourse(ctx, o.confluence, tint.pv, k);

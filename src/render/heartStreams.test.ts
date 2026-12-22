@@ -8,7 +8,7 @@ describe("heart streams", () => {
     const all = streamLines(outline(open));
     for (const s of STREAMS) {
       // rvao/coronary belong to tof and hlhs; the anomalous pulmonary venous route only to tapvc
-      if (["rvao", "coronary", "confluence", "verticalVein", "innominate"].includes(s.id)) expect(all[s.id], s.id).toBeUndefined();
+      if (["rvao", "coronary", "confluence", "anomalousVein"].includes(s.id)) expect(all[s.id], s.id).toBeUndefined();
       else expect(all[s.id]!.line.length, s.id).toBeGreaterThan(2);
     }
     const shut = streamLines(outline(REF));
@@ -19,10 +19,9 @@ describe("heart streams", () => {
     expect(tof.rvao && tof.lvot && tof.rvot && tof.paTrunk).toBeTruthy();
     const pa = streamLines(outline({ ...open, anatomy: "tof", rvot: 0 }));
     expect([pa.rvot, pa.paTrunk]).toEqual([undefined, undefined]);
-    // tapvc: the pulmonary veins drain the other way, so the route out of the lungs is three more lines
-    // and the mitral valve is fed by the foramen instead
+    // tapvc: the pulmonary veins drain the other way, into a confluence and one long vein to the cava
     const tapvc = streamLines(outline({ ...open, anatomy: "tapvc", pvc: 0.66, pvcLumen: 0.23 }));
-    expect(tapvc.confluence && tapvc.verticalVein && tapvc.innominate).toBeTruthy();
+    expect(tapvc.confluence && tapvc.anomalousVein).toBeTruthy();
     expect(tapvc.pvLeftUp && tapvc.pvRightLow).toBeTruthy();
     expect(pa.rvao && pa.paLeft).toBeTruthy();
     const hlhs = streamLines(outline({ ...open, anatomy: "hlhs", vsd: 0 }));

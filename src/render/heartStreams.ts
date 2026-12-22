@@ -10,7 +10,7 @@ export type StreamId =
   | "svc" | "ivc" | "tricuspid" | "rvot" | "paTrunk" | "paLeft" | "paRight"
   | "pvRightUp" | "pvRightLow" | "pvLeftUp" | "pvLeftLow" | "mitral" | "lvot" | "ascending" | "arch"
   | "rvao" | "coronary" | "descending" | "neck0" | "neck1" | "neck2" | "duct" | "fo" | "vsd"
-  | "confluence" | "verticalVein" | "innominate";
+  | "confluence" | "anomalousVein";
 
 export interface StreamDef {
   id: StreamId;
@@ -57,8 +57,7 @@ export const STREAMS: StreamDef[] = [
   // venous blood towards the caval blood they join, which is the colour change the lesion is about: the
   // only place in the drawing where oxygenated blood is on the venous side.
   def("confluence", ["PV_LA"], "pv", "pv"),
-  def("verticalVein", ["PV_LA"], "pv", "svc"),
-  def("innominate", ["PV_LA"], "pv", "svc"),
+  def("anomalousVein", ["PV_LA"], "pv", "svc"),
 ];
 export const FLOW_PATHS = [...new Set(STREAMS.flatMap((s) => s.flows))].map((m) => `${m}.flow`);
 
@@ -128,8 +127,7 @@ export function streamLines(o: HeartOutline): Partial<Record<StreamId, Line>> {
   }
   if (o.duct) out.duct = l(o.duct.line, o.duct.width, o.duct.width2);
   if (o.confluence) out.confluence = l(o.confluence.line, o.confluence.width);
-  if (o.verticalVein) out.verticalVein = l(o.verticalVein.line, o.verticalVein.width);
-  if (o.innominate) out.innominate = l(o.innominate.line, o.innominate.width);
+  if (o.anomalousVein) out.anomalousVein = l(o.anomalousVein.line, o.anomalousVein.width);
   for (const k of ["fo", "vsd"] as const) {
     const h = o[k];
     if (!h) continue;

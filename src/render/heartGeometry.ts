@@ -229,8 +229,11 @@ export interface HeartOutline {
   // and the atrium covers its middle — which is what the lesion looks like on a cut-away, and what the
   // Basel figure shows with a dotted hidden contour.
   confluence: Tube | null;
-  verticalVein: Tube | null;
-  innominate: Tube | null;
+  // The vertical vein and the innominate vein are ONE tube, not two butted together: drawn as separate
+  // vessels each gets a wall all round and the corner between them reads as plumbing. Its far end runs
+  // INTO the caval vein and it shares that layer, so the two merge with no seam - the same trick the
+  // duct uses where it meets the aorta.
+  anomalousVein: Tube | null;
   pvStenosis: Waist | null; // the pinch where the vertical vein crosses the left pulmonary artery
   duct: Cone | null; // aortic end first
   fo: Hole | null;
@@ -513,21 +516,22 @@ export function outline(s: HeartShape): HeartOutline {
   // ours cannot, so the vertical vein has to cross the left pulmonary artery. That is not a compromise:
   // the crossing between the left pulmonary artery and the left main bronchus is exactly where this type
   // obstructs (Xiang 2022, Rudolph ch. 13), so the pinch is drawn at the crossing point.
-  const wPvc = tapvc ? clamp(px(s.pvc, 92), 26, 92) : 0;
-  const PVC_CROSS = pt(868, 326); // where the vertical vein passes the left pulmonary artery
-  // The waist is drawn just BELOW that crossing, not on it. The left pulmonary artery is drawn over the
-  // vertical vein - which is right, since the vein is caught between the artery in front and the left
-  // main bronchus behind, and that vice is what pinches it - so a narrowing placed at the crossing
+  const wPvc = tapvc ? clamp(px(s.pvc, 72), 22, 72) : 0;
+  // The waist sits just BELOW where the left pulmonary artery crosses, not on it. The artery is drawn
+  // over the vein - which is right, since the vein is caught between the artery in front and the left
+  // main bronchus behind, and that vice is what pinches it - so a narrowing placed on the crossing
   // itself would be hidden by the very artery that causes it.
-  const PVC_WAIST = pt(866, 382);
+  const PVC_WAIST = pt(924, 404);
   // The four veins CONVERGE on the two ends of the confluence instead of running in level with it: a
   // confluence at the height of the veins reads as one long pipe laid across the picture, which is what
   // the first attempt drew. Coming in steeply from above and below makes them meet something.
+  // The right pair comes in BELOW the ascending limb instead of across it: brought in at the height of
+  // the confluence they ran straight into the vessel they drain into, and disappeared under it.
   const pvcVeins = [
-    tube([pt(120, 346), pt(252, 382), pt(430, 458)], 38),
-    tube([pt(120, 596), pt(262, 578), pt(430, 506)], 38),
-    tube([pt(955, 392), pt(898, 414), pt(862, 452)], 38),
-    tube([pt(955, 596), pt(898, 578), pt(862, 506)], 38),
+    tube([pt(120, 346), pt(252, 382), pt(430, 462)], 36),
+    tube([pt(120, 600), pt(262, 580), pt(430, 508)], 36),
+    tube([pt(955, 532), pt(902, 520), pt(866, 500)], 36),
+    tube([pt(955, 632), pt(902, 596), pt(866, 522)], 36),
   ];
   const pvc = !tapvc
     ? null
@@ -537,15 +541,26 @@ export function outline(s: HeartShape): HeartOutline {
         // Basel figure uses for the same stretch. Lifting it clear of the atrium instead would cost the
         // vertical vein its length, and the vertical vein's long climb past the left pulmonary artery
         // is both the anatomy and the site of the obstruction.
-        confluence: tube([pt(426, 484), pt(560, 458), pt(690, 452), pt(800, 458), pt(862, 482)], wPvc * 0.62),
-        // up the right of the picture, across the left pulmonary artery, to the innominate vein
-        vertical: tube([pt(856, 476), pt(862, 404), PVC_CROSS, pt(876, 244), pt(880, 196)], wPvc),
-        // across the top, in front of the arch branches as the left brachiocephalic vein really runs,
-        // ending in the superior caval vein - the one place in the Basel figure where the colours mix
-        innominate: tube([pt(880, 184), pt(740, 168), pt(510, 162), pt(286, 172)], wPvc * 0.70),
+        confluence: tube([pt(426, 486), pt(560, 460), pt(690, 454), pt(800, 462), pt(858, 486)], wPvc * 0.62),
+        // One vessel, from the right end of the confluence to the inside of the caval vein: out into the
+        // clear margin, up past the left pulmonary artery, over the top in front of the arch branches
+        // where the left brachiocephalic vein really runs, and down into the cava. Enough points that
+        // the spline keeps every bend round - two straight limbs meeting at a corner is what made the
+        // first attempt look like plumbing.
+        // It clears the aortic arch rather than running parallel just outside it, which read as a second
+        // arch: out to the free margin on the right, then over the TOP of the arch branches - in front of
+        // them, where the left brachiocephalic vein really crosses - and down into the cava.
+        vein: tube(
+          [
+            pt(858, 488), pt(902, 462), pt(924, 420), pt(932, 348), pt(930, 266),
+            pt(918, 198), pt(878, 152), pt(800, 130), pt(640, 122), pt(458, 122),
+            pt(344, 136), pt(292, 170), pt(268, 214),
+          ],
+          wPvc,
+        ),
         waist:
           s.pvcLumen > 0 && s.pvcLumen < s.pvc * 0.96
-            ? { center: PVC_WAIST, along: pt(0.12, -0.993), vessel: wPvc, lumen: clamp(px(s.pvcLumen, wPvc * 0.92), 4, wPvc * 0.92) }
+            ? { center: PVC_WAIST, along: pt(0.14, -0.99), vessel: wPvc, lumen: clamp(px(s.pvcLumen, wPvc * 0.92), 4, wPvc * 0.92) }
             : null,
       };
 
@@ -588,8 +603,7 @@ export function outline(s: HeartShape): HeartOutline {
       tube([pt(955, 505), pt(880, 510), pt(760, 520)], 40),
     ],
     confluence: pvc?.confluence ?? null,
-    verticalVein: pvc?.vertical ?? null,
-    innominate: pvc?.innominate ?? null,
+    anomalousVein: pvc?.vein ?? null,
     pvStenosis: pvc?.waist ?? null,
     // The duct meets the aorta AT the isthmus - just distal to the last neck vessel - which is the same
     // spot the coarctation shelf sits, because the shelf is ductal tissue that has migrated into the
