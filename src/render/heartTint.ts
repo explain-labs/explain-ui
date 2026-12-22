@@ -6,6 +6,10 @@ export type Read = (path: string) => number;
 // the compartment that colours each part
 export const TINT_SOURCE = {
   lv: ["LV"], rv: ["RV"], la: ["LA"], ra: ["RAIVCI", "RASVC"], ao: ["AA"], pa: ["PA"], svc: ["SVC"], ivc: ["IVCI"], pv: ["PV"],
+  // The descending aorta is coloured from AD, not AA. In a normal patient the two are the same blood, but
+  // below an arch obstruction the lower body is fed through the duct, and then it is not: that difference
+  // IS the differential cyanosis, so the drawing has to be able to show it.
+  ad: ["AD"],
 } as const;
 export type TintKey = keyof typeof TINT_SOURCE;
 export const TINT_KEYS = Object.keys(TINT_SOURCE) as TintKey[];

@@ -1,7 +1,7 @@
 import { FLOW_PATHS } from "./heartStreams";
 import { ECMO_FLOW, MONITOR_PATHS, SO2_PATHS } from "./heartReadouts";
 import { TINT_KEYS, TINT_SOURCE, type Read } from "./heartTint";
-import { septumOf, sizeOf, REF, type Anatomy, type HeartShape } from "./heartGeometry";
+import { septumOf, sizeOf, REF, type Anatomy, type Arch, type HeartShape } from "./heartGeometry";
 
 // Which engine values the heart view reads, and how they become a shape and colours.
 
@@ -23,20 +23,21 @@ const FO = "Shunts.diameter_fo";
 const VSD = "Shunts.diameter_vsd";
 const RVOT = "RV_PA.diameter";
 const RVOT_OPEN = "RV_PA.open_frac";
+const ISTHMUS = "Coarctation.diameter"; // coarctation: the shelf's current lumen, which narrows with the duct
 const SCALING = "LA_LV.diameter_factor_scaling_ps";
 export const SLOW_PATHS: string[] = [
   ...new Set(TINT_KEYS.flatMap((k) => TINT_SOURCE[k].flatMap((m) => [`${m}.to2`, `${m}.solutes.hemoglobin`]))),
-  DUCT_AO, DUCT_PA, FO, VSD, RVOT, RVOT_OPEN,
+  DUCT_AO, DUCT_PA, FO, VSD, RVOT, RVOT_OPEN, ISTHMUS,
   ...SO2_PATHS,
   ...MONITOR_PATHS,
   ECMO_FLOW,
   SCALING,
 ];
-export type Shunts = Pick<HeartShape, "ductAo" | "ductPa" | "fo" | "vsd" | "rvot">;
+export type Shunts = Pick<HeartShape, "ductAo" | "ductPa" | "fo" | "vsd" | "rvot" | "isthmus">;
 /** Sizes of the shunts and of the RV outflow (its open area as a diameter), relative to the annulus like everything else. */
 export function shuntsOf(read: Read, annulusMm: number): Shunts {
   const d = (p: string) => (annulusMm > 0 ? Math.max(0, read(p) || 0) / annulusMm : 0);
-  return { ductAo: d(DUCT_AO), ductPa: d(DUCT_PA), fo: d(FO), vsd: d(VSD), rvot: d(RVOT) * Math.sqrt(Math.max(0, read(RVOT_OPEN) || 0)) };
+  return { ductAo: d(DUCT_AO), ductPa: d(DUCT_PA), fo: d(FO), vsd: d(VSD), isthmus: d(ISTHMUS), rvot: d(RVOT) * Math.sqrt(Math.max(0, read(RVOT_OPEN) || 0)) };
 }
 
 export function shapeOf(read: Read, annulusMm: number, shunts: Shunts, build: Build): HeartShape {
@@ -45,6 +46,7 @@ export function shapeOf(read: Read, annulusMm: number, shunts: Shunts, build: Bu
   return {
     ...shunts,
     anatomy: build.anatomy,
+    arch: build.arch,
     rvot: build.pulmonaryAtresia ? 0 : shunts.rvot,
     lv: size("LV"),
     rv: size("RV"),
@@ -78,11 +80,16 @@ export const scalingOf = (read: Read) => read(SCALING) || 1;
 export interface Build {
   anatomy: Anatomy;
   pulmonaryAtresia: boolean;
+  arch: Arch;
 }
 export function buildOf(models: any): Build {
   const open = (m: string) => !!models?.[m]?.is_enabled && !models[m].no_flow;
   const anatomy = !open("LV_AA") && !open("RV_AA") ? "hlhs" : open("RV_AA") ? "tof" : "normal";
-  return { anatomy, pulmonaryAtresia: anatomy === "tof" && !open("RV_PA") };
+  // The arch is read the same way, from the model rather than from the scenario's name: a Coarctation
+  // model means a shelf of ductal tissue at the isthmus, an isthmus that carries no flow means the arch
+  // is interrupted.
+  const arch: Arch = models?.AAR_AD?.no_flow === true ? "interrupted" : models?.Coarctation?.is_enabled ? "coarctation" : "normal";
+  return { anatomy, pulmonaryAtresia: anatomy === "tof" && !open("RV_PA"), arch };
 }
 
 /** Why this patient has no heart view, or "" when it has one. */

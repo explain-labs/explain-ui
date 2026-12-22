@@ -1,7 +1,8 @@
-import { BOX, coneWidth, outline, spline, type Cone, type HeartOutline, type HeartShape, type Hole, type Override, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
+import { BOX, coneWidth, outline, spline, type Coarctation, type Cone, type HeartOutline, type HeartShape, type Hole, type Override, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
 import type { Labels } from "./heartReadouts";
 import { markOf, type Highlight } from "./heartMarks";
 import { STREAMS, streamLines, streaks, type StreamId } from "./heartStreams";
+import type { TintKey } from "./heartTint";
 
 // Paints one moment of the heart view on a 2D canvas. Back to front; each layer is painted in three
 // passes (edge, wall, blood) so parts that belong together run into each other without a seam.
@@ -17,6 +18,7 @@ export interface HeartTint {
   svc: Rgb;
   ivc: Rgb;
   pv: Rgb;
+  ad: Rgb; // the descending aorta, below an arch obstruction not the same blood as `ao`
 }
 
 const EDGE = "#140d10";
@@ -49,6 +51,7 @@ interface Part {
   fill: string | CanvasGradient;
   width: number; // 0 = a closed chamber, else the lumen of a vessel
   sides?: Path2D; // where the wall is, when not all around
+  cap?: CanvasLineCap; // "round" for a vessel that ENDS, rather than running off the edge of the drawing
 }
 const vessel = (t: Tube, c: Rgb): Part => ({
   path: path(t.line, false),
@@ -58,11 +61,48 @@ const vessel = (t: Tube, c: Rgb): Part => ({
   width: t.width,
 });
 
+/**
+ * The coarctation shelf: ductal tissue in the aortic wall, drawn as two wedges biting into the lumen
+ * from either side and leaving a narrow channel. The channel is the model's own current lumen, so the
+ * drawing tightens as the duct constricts, which is the whole point of the lesion.
+ */
+/**
+ * The coarctation shelf. It is drawn in the DUCT's own wall colour, at the point where the duct opens
+ * into the aorta, because that is what it is: ductal tissue that has migrated into the aortic wall. So
+ * it constricts with the duct, and the aorta narrows with it - which is the whole mechanism of the
+ * lesion, and why closing the duct is what turns a well-looking baby into a shocked one.
+ */
+function shelf(ctx: CanvasRenderingContext2D, c: Coarctation, tone: Rgb) {
+  const { center: m, along: t, vessel: w, lumen } = c;
+  const n = { x: -t.y, y: t.x }; // across the vessel
+  const half = w / 2 + VESSEL_WALL / 2;
+  const open = Math.min(Math.max(2, lumen) / 2, half - 2);
+  const len = Math.max(12, w * 0.5); // how far along the vessel the narrowing reaches
+  const wall = css(mix(tone, WHITE, 0.45));
+  const at = (along: number, across: number): Pt => ({ x: m.x + t.x * along + n.x * across, y: m.y + t.y * along + n.y * across });
+  for (const side of [1, -1] as const) {
+    // a quadratic whose midpoint sits at the lumen: B(0.5) = (P0 + 2C + P2) / 4, so the control point
+    // goes to 2*open - half and the curve passes smoothly through the waist
+    const ctrl = (2 * open - half) * side;
+    const p = new Path2D();
+    const a = at(-len, half * side);
+    p.moveTo(a.x, a.y);
+    const c1 = at(0, ctrl);
+    const b = at(len, half * side);
+    p.quadraticCurveTo(c1.x, c1.y, b.x, b.y);
+    p.closePath();
+    ctx.fillStyle = wall;
+    ctx.fill(p);
+  }
+}
+
 function layer(ctx: CanvasRenderingContext2D, parts: Part[]) {
   const stroke = (p: Part, extra: number, color: string | CanvasGradient) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = p.width + 2 * extra;
+    ctx.lineCap = p.cap ?? "butt";
     ctx.stroke(p.sides ?? p.path);
+    ctx.lineCap = "butt";
   };
   for (const p of parts) stroke(p, p.wall + LINE, EDGE);
   for (const p of parts) stroke(p, p.wall, p.wallColor);
@@ -171,6 +211,7 @@ export interface HeartText {
 const LABEL_AT: Record<keyof Labels, Pt> = {
   ra: { x: 262, y: 590 }, rv: { x: 520, y: 800 }, la: { x: 790, y: 478 }, lv: { x: 772, y: 752 },
   ao: { x: 880, y: 112 }, pa: { x: 885, y: 222 }, svc: { x: 264, y: 190 }, ivc: { x: 262, y: 985 }, pv: { x: 0, y: 0 },
+  ad: { x: 0, y: 0 }, // a tint source, not a labelled chamber
 };
 function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number) {
   const size = Math.max(23, 12 / k); // at least 12 px on the screen
@@ -346,7 +387,13 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
       if (!l || !m) continue;
       ctx.lineCap = "round";
       ctx.lineWidth = Math.min(6.5, Math.max(3, Math.min(l.width, l.width2) * 0.3));
-      ctx.strokeStyle = css(mix(tint[m.step < 0 ? d.to : d.from], WHITE, 0.55));
+      // In an interrupted type II arch the left subclavian hangs off the duct-fed segment, so the blood
+      // moving in it is the descending aorta's, not the ascending aorta's. The model lumps the upper body
+      // and supplies this stream from the upper-body resistors either way, so only the COLOUR has to
+      // follow the vessel it is drawn in.
+      const ductFedArm = id === "neck2" && o.arteriesNeckDistal.length > 0;
+      const key = (k: TintKey): TintKey => (ductFedArm && k === "ao" ? "ad" : k);
+      ctx.strokeStyle = css(mix(tint[key(m.step < 0 ? d.to : d.from)], WHITE, 0.55));
       const alpha = 0.3 + 0.6 * Math.min(1, m.speed / 4);
       for (const s of streaks(l, m.offset, m.step)) {
         ctx.globalAlpha = alpha * s.fade;
@@ -360,9 +407,11 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     }
   };
   // the duct carries the blood of the side it comes from
-  const ductTint = mix(tint.pa, tint.ao, motions.duct?.forward ?? 1);
+  // between the pulmonary artery and the DESCENDING aorta - the same as tint.ao when the arch is open,
+  // and duct blood rather than ascending-aortic blood when it is not
+  const ductTint = mix(tint.pa, tint.ad, motions.duct?.forward ?? 1);
 
-  layer(ctx, [vessel(o.aortaDown, tint.ao)]);
+  layer(ctx, [vessel(o.aortaDown, tint.ad)]);
   flow("descending");
   layer(ctx, [
     ...o.pulmVeins.map((t) => vessel(t, tint.pv)),
@@ -373,12 +422,26 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   flow("paRight");
   const aorta = () => {
     layer(ctx, [
+      // The duct shares the aorta's layer, in every patient including an interrupted arch. layer() draws
+      // every edge, then every wall, then every fill, so parts in ONE layer merge: there is no seam where
+      // the duct meets the aorta. Drawn in a layer of its own it gets a wall right round and reads as a
+      // detached tube instead of as a vessel continuous with the two it joins - which is how tof_pa, the
+      // scenario this is modelled on, gets its look. Its pulmonary end is blended into the trunk below.
       ...(o.duct ? [tapered(o.duct, ductTint)] : []),
       ...o.arteriesNeck.map((t) => vessel(t, tint.ao)),
       ...(o.aortaRoot ? [tapered(o.aortaRoot, tint.ao)] : []),
-      vessel(o.aorta, tint.ao),
+      // a blind end is rounded, not cut off square: with the default butt cap an interrupted arch ends in
+      // a flat edge and reads as a box rather than as a vessel that stops
+      { ...vessel(o.aorta, tint.ao), ...(o.aortaDistal ? { cap: "round" as CanvasLineCap } : {}) },
+      // an interrupted arch: the descending aorta is a separate vessel, fed only by the duct - and in
+      // type II the left subclavian comes off it, so that arm is perfused with duct blood too. Both are
+      // tinted from AD rather than AA, which is the whole point of the drawing: you can see where the
+      // blood changes.
+      ...(o.aortaDistal ? [{ ...vessel(o.aortaDistal, tint.ad), cap: "round" as CanvasLineCap }] : []),
+      ...o.arteriesNeckDistal.map((t) => vessel(t, tint.ad)),
     ]);
     flow("ascending", "coronary", "arch", "neck0", "neck1", "neck2");
+    if (o.coarctation) shelf(ctx, o.coarctation, ductTint);
   };
   if (!o.aortaRoot) aorta();
   layer(ctx, [

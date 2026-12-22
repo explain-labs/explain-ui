@@ -13,6 +13,10 @@ export const BOX = { x: 100, y: 40, w: 870, h: 1030 };
 /** How the heart is built. tof: the aorta overrides a subaortic VSD and the RV outflow is narrow.
  *  hlhs: mitral and aortic atresia, a small cavity in a thick LV and a narrow ascending aorta. */
 export type Anatomy = "normal" | "tof" | "hlhs";
+/** Obstruction of the aortic arch, which is a property of the great vessels rather than of the chambers,
+ *  so it is tracked beside `Anatomy` and not inside it. coarctation: a shelf of ductal tissue narrows the
+ *  isthmus, and narrows further as the duct constricts. interrupted: the arch is simply discontinuous. */
+export type Arch = "normal" | "coarctation" | "interrupted";
 
 /** Chamber and vessel sizes are cbrt(volume) / mitral annulus diameter, see `sizeOf`. */
 export interface HeartShape {
@@ -33,6 +37,8 @@ export interface HeartShape {
   vsd: number;
   anatomy: Anatomy;
   rvot: number; // tof: diameter of the RV outflow / annulus diameter, 0 = atresia
+  arch: Arch; // obstruction of the aortic arch at the isthmus
+  isthmus: number; // coarctation: lumen of the isthmus / annulus diameter
 }
 /** Design px of a width of one mitral annulus; keeps vessels, duct and defects in proportion. */
 export const PX_PER_ANNULUS = 122;
@@ -42,7 +48,7 @@ export const PX_PER_ANNULUS = 122;
 export const REF: HeartShape = {
   lv: 1.7, rv: 1.88, la: 1.5, ra: 1.42, ao: 1.55, pa: 1.55,
   septum: 0, mitral: 0, tricuspid: 0, aortic: 0, pulmonary: 0,
-  ductAo: 0, ductPa: 0, fo: 0, vsd: 0, anatomy: "normal", rvot: 0.73,
+  ductAo: 0, ductPa: 0, fo: 0, vsd: 0, anatomy: "normal", rvot: 0.73, arch: "normal", isthmus: 0,
 };
 
 /** Dimensionless size of a volume (L) in a heart with this mitral annulus (mm). */
@@ -201,9 +207,12 @@ export interface HeartOutline {
   valves: Record<ValveName, Valve>;
   papillaries: { lv: Papillary[]; rv: Papillary[] };
   aorta: Tube;
-  arteriesNeck: Tube[];
+  arteriesNeck: Tube[]; // branches off the ascending aorta/arch, carrying left ventricular blood
+  arteriesNeckDistal: Tube[]; // interrupted type II: branches off the DUCT-FED segment, carrying duct blood
   aortaDown: Tube;
   aortaRoot: Cone | null; // hlhs: the narrow ascending aorta, blind at its start; `aorta` then starts at the arch
+  aortaDistal: Tube | null; // interrupted arch: the descending aorta, a separate vessel fed only by the duct
+  coarctation: Coarctation | null; // the shelf at the isthmus
   paMain: Tube; // trunk and left branch in one; tof: the left branch only
   paTrunk: Cone | null; // tof: the trunk, narrow at the valve
   paRight: Tube;
@@ -216,6 +225,14 @@ export interface HeartOutline {
   vsd: Hole | null;
   override: Override | null; // tof
   atresia: { pulmonary: boolean; left: boolean }; // valves that never formed: no leaflets, no opening
+}
+/** The coarctation shelf: where it sits on the arch, which way the arch runs there, the vessel's own
+ *  width and the lumen left open. */
+export interface Coarctation {
+  center: Pt;
+  along: Pt; // unit tangent of the arch at that point
+  vessel: number; // full width of the aorta there
+  lumen: number; // what the shelf leaves open
 }
 /** tof: the opening under the overriding aorta, between the aortic ring and the crest of the septum. */
 export interface Override {
@@ -409,6 +426,66 @@ export function outline(s: HeartShape): HeartOutline {
     12,
   );
   const rootEnd = 46; // hlhs: just before the first neck vessel, where the narrow aorta runs into the arch
+  // The isthmus: the arch just BEYOND the last neck vessel (the left subclavian). That is where a
+  // coarctation shelf sits and where a type I arch is interrupted - compare the Basel drawings
+  // "Aortic coarctation with biscuspid aortic valve" and "Interrupted aortic arch Type I"
+  // (chd-diagrams.com 047 and 049_1), which both place it on the descending limb past the last branch.
+  const lastNeck = pt(688, 222); // left subclavian
+  const midNeck = pt(618, 200); // left common carotid
+  const nearest = (q: Pt) => {
+    let at = 0;
+    const d2 = (p: Pt) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
+    for (let i = 1; i < aortaLine.length; i++) if (d2(aortaLine[i]) < d2(aortaLine[at])) at = i;
+    return at;
+  };
+  const neckAt = nearest(lastNeck);
+  const isthmusAt = Math.min(aortaLine.length - 2, neckAt + 7);
+  // An interrupted arch of Basel's TYPE II (= Celoria-Patton type B, the one this scenario models, with a
+  // VSD and the 22q11 association) breaks BETWEEN the left common carotid and the left subclavian - not
+  // beyond the last branch, which is type I. Two things follow, and both are in their figure
+  // "Interrupted aortic arch Type II with ventricular septal defect (VSD)" (chd-diagrams.com 050_2):
+  // the left subclavian hangs off the DUCT-FED segment and so carries duct blood, and the break itself
+  // sits high on the arch in clear space. That second point is what makes the lesion legible at all here:
+  // paMain is drawn last, over everything, from y=315 down, so a break on the descending limb (y~300) is
+  // covered by it - which is exactly why the type I drawing read as a continuous aorta.
+  // The break has to be WIDER THAN THE VESSEL to read as one: both ends are stroked with a round cap of
+  // radius wAo/2, so the visible gap is the distance between the two ends MINUS wAo. Placed naively -
+  // ending just past the carotid and resuming just before the subclavian - that distance is 45 px against
+  // a 53 px aorta, i.e. the caps overlap and the arch looks continuous. So the arch stops immediately
+  // after the carotid and resumes just past the apex, which puts ~86 px between the ends and leaves a
+  // visible gap of about a third of the vessel's width.
+  const carotidAt = nearest(midNeck);
+  const archEndsAt = Math.min(aortaLine.length - 2, carotidAt + 1);
+  const archResumesAt = Math.min(aortaLine.length - 2, Math.max(archEndsAt + 1, neckAt + 3));
+  // the subclavian springs a little way ALONG the duct-fed segment, not from its very tip: rooted at the
+  // tip, the two round-capped strokes diverge from one point and leave a dark notch in the outer corner
+  const distalRoot = aortaLine[Math.min(aortaLine.length - 1, archResumesAt + 3)];
+  const tA = aortaLine[Math.max(0, isthmusAt - 1)];
+  const tB = aortaLine[Math.min(aortaLine.length - 1, isthmusAt + 1)];
+  const tLen = Math.hypot(tB.x - tA.x, tB.y - tA.y) || 1;
+  const archTangent = pt((tB.x - tA.x) / tLen, (tB.y - tA.y) / tLen);
+  // an interrupted arch is drawn as two vessels with a gap between them, so the aorta stops short
+  const interrupted = s.arch === "interrupted";
+  const archObstructed = s.arch !== "normal";
+  // where the duct opens into the aorta when the arch is obstructed: the isthmus itself
+  // in an interrupted arch that mouth has to be past the break, on the descending side
+  const ductMouth = aortaLine[Math.min(aortaLine.length - 1, interrupted ? isthmusAt + 5 : isthmusAt)];
+  // the duct joins the duct-fed segment well below the break, so it never covers it
+  // From the isthmus the duct has to reach the pulmonary trunk WITHOUT running the length of the
+  // descending aorta, which is 82 px wide and drawn over it, or of the pulmonary trunk, which is drawn
+  // after it. So it leaves the arch towards the midline first, into the open corridor under the arch
+  // where the duct of a normal heart is drawn, and only then turns down to the trunk.
+  const PA_MOUTH = pt(637, 358);
+  // An interrupted arch gives the duct somewhere to go: the space the missing arch leaves is empty, and
+  // the duct genuinely occupies it. So it takes the SAME shape as a normal heart's duct - down from the
+  // aorta's underside to the pulmonary trunk, through the open space under the arch - only rooted on the
+  // duct-fed segment instead of on the arch. That keeps most of it clear of paMain (drawn last, from
+  // y=315 down) and, more importantly, keeps it continuous with the two vessels it joins.
+  const ductLine = interrupted
+    ? [pt(716, 243), pt(672, 300), pt(637, 358)]
+    : [ductMouth, pt(ductMouth.x - 62, ductMouth.y + 20), lerp(pt(ductMouth.x - 62, ductMouth.y + 20), PA_MOUTH, 0.55), PA_MOUTH];
+  const aortaWhole = hlhs ? aortaLine.slice(rootEnd - 2) : aortaLine;
+  const aortaMain = interrupted ? aortaLine.slice(0, archEndsAt) : aortaWhole;
   return {
     lv, rv, la, ra, lvMuscle: single?.muscle ?? null, lvWall, rvWall, septumMid,
     valves: v,
@@ -417,15 +494,21 @@ export function outline(s: HeartShape): HeartOutline {
       lv: hlhs ? [] : [papillary(lv[48], v.mitral, 1, 74), papillary(lv[57], v.mitral, 0, 66)],
       rv: [papillary(inflow, v.tricuspid, 1, 70), papillary(septalLow, v.tricuspid, 0, 44)],
     },
-    aorta: hlhs ? { line: aortaLine.slice(rootEnd - 2), width: wAo } : { line: aortaLine, width: wAo },
+    aorta: { line: aortaMain, width: wAo },
+    aortaDistal: interrupted ? { line: aortaLine.slice(archResumesAt), width: wAo } : null,
     aortaRoot: hlhs ? { line: aortaLine.slice(0, rootEnd + 1), width: wAo * 0.5, width2: wAo, flare: 8, blind: true } : null,
     atresia: { pulmonary: paAtresia, left: hlhs },
     override: tof ? { crestL: s1, crestR: over(s1), wall: gap, low: lerp(sept(0.55, 1), over(sept(0.55, 1)), 0.5) } : null,
     arteriesNeck: [
-      tube([pt(540, 232), pt(512, 150), pt(470, 60)], wAo * 0.42),
-      tube([pt(618, 200), pt(612, 130), pt(618, 55)], wAo * 0.32),
-      tube([pt(688, 222), pt(712, 145), pt(765, 75)], wAo * 0.34),
+      tube([pt(540, 232), pt(512, 150), pt(470, 60)], wAo * 0.42), // brachiocephalic
+      tube([pt(618, 200), pt(612, 130), pt(618, 55)], wAo * 0.32), // left common carotid
+      // the left subclavian, unless the arch is interrupted before it (type II), when it is fed by the duct
+      ...(interrupted ? [] : [tube([pt(688, 222), pt(712, 145), pt(765, 75)], wAo * 0.34)]),
     ],
+    // the left subclavian, re-rooted onto the duct-fed segment so it springs from it rather than floating
+    arteriesNeckDistal: interrupted
+      ? [tube([distalRoot, pt(distalRoot.x + 26, distalRoot.y - 87), pt(distalRoot.x + 70, distalRoot.y - 157)], wAo * 0.34)]
+      : [],
     aortaDown: tube([pt(746, 390), pt(740, 700), pt(690, 940), pt(672, 1062)], wAo),
     paMain,
     paTrunk,
@@ -439,7 +522,17 @@ export function outline(s: HeartShape): HeartOutline {
       tube([pt(955, 430), pt(880, 445), pt(760, 480)], 40),
       tube([pt(955, 505), pt(880, 510), pt(760, 520)], 40),
     ],
-    duct: dAo && dPa ? { ...tube([pt(657, 212), pt(650, 285), pt(637, 358)], dAo), width2: dPa } : null,
+    // The duct meets the aorta AT the isthmus - just distal to the last neck vessel - which is the same
+    // spot the coarctation shelf sits, because the shelf is ductal tissue that has migrated into the
+    // aortic wall. In an interrupted arch it must also join the far side of the break, or it would be
+    // feeding the blind stump instead of the lower body. The normal heart keeps its own drawn position.
+    duct: dAo && dPa ? { ...tube(archObstructed ? ductLine : [pt(657, 212), pt(650, 285), pt(637, 358)], dAo), width2: dPa } : null,
+    // The coarctation sits where the duct meets the aorta - juxtaductal, which is the point of the lesion -
+    // so it is placed at the point of the arch nearest the duct's aortic end rather than at a fixed index.
+    coarctation:
+      s.arch === "coarctation"
+        ? { center: aortaLine[isthmusAt], along: archTangent, vessel: wAo, lumen: clamp(px(s.isthmus, wAo * 0.92), 3, wAo * 0.92) }
+        : null,
     fo: fo ? { center: pt(422, 527), flow: pt(-1, 0), width: fo, depth: 34 } : null,
     vsd: vsd && !hlhs ? { center: pt(vsdAt.x + (n.x * gap) / 2, vsdAt.y + (n.y * gap) / 2), flow: n, width: vsd, depth: gap } : null,
   };

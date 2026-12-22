@@ -38,11 +38,16 @@ export const STREAMS: StreamDef[] = [
   def("ascending", ["LV_AA", "RV_AA"], "ao", "ao"),
   def("coronary", ["AA_COR"], "ao", "ao"), // hlhs: all that flows, backwards, in the thin ascending aorta
   def("arch", ["AA_AAR"], "ao", "ao"),
-  def("descending", ["AAR_AD"], "ao", "ao"),
   def("neck0", HEAD, "ao", "ao", 0.45),
   def("neck1", HEAD, "ao", "ao", 0.25),
   def("neck2", HEAD, "ao", "ao", 0.3),
-  def("duct", ["AAR_DA"], "ao", "pa"),
+  // The duct's aortic end is the DESCENDING aorta, not the ascending one, so its blood is AD's. That is
+  // the same thing in a patient with an open arch (AD = AA there), and a different thing in exactly the
+  // patients this matters for: below an obstructed arch the descending aorta carries duct blood, so
+  // colouring this end from AA painted ascending-aortic blood - 94 % here against AD's 79 % - inside a
+  // duct that has none of it.
+  def("duct", ["AAR_DA"], "ad", "pa"),
+  def("descending", ["AAR_AD"], "ao", "ad"),
   def("fo", ["LA_RAIVCI", "LA_RASVC"], "la", "ra"),
   def("vsd", ["VSD"], "lv", "rv"),
 ];
@@ -68,6 +73,7 @@ export interface Line {
 /** The line of every stream in this outline; a shunt that is closed has none. */
 export function streamLines(o: HeartOutline): Partial<Record<StreamId, Line>> {
   const l = (line: Pt[], width: number, width2 = width): Line => ({ line, width, width2 });
+  const subclavian = o.arteriesNeck[2] ?? o.arteriesNeckDistal[0] ?? null;
   const p = (...xy: number[]): Pt[] => spline(Array.from({ length: xy.length / 2 }, (_, i) => ({ x: xy[2 * i], y: xy[2 * i + 1] })), false, 8);
   const a = o.aorta.line;
   const cut = (line: Pt[], f0: number, f1: number) => line.slice(Math.round(f0 * (line.length - 1)), Math.round(f1 * (line.length - 1)) + 1);
@@ -90,7 +96,8 @@ export function streamLines(o: HeartOutline): Partial<Record<StreamId, Line>> {
     descending: l(o.aortaDown.line, o.aortaDown.width),
     neck0: l(o.arteriesNeck[0].line, o.arteriesNeck[0].width),
     neck1: l(o.arteriesNeck[1].line, o.arteriesNeck[1].width),
-    neck2: l(o.arteriesNeck[2].line, o.arteriesNeck[2].width),
+    // the left subclavian: off the arch normally, off the DUCT-FED segment in an interrupted type II
+    ...(subclavian ? { neck2: l(subclavian.line, subclavian.width) } : {}),
   };
   if (o.paTrunk) {
     out.paTrunk = l(o.paTrunk.line, o.paTrunk.width, o.paTrunk.width2);

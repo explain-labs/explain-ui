@@ -25,10 +25,12 @@ describe("heart view signals in the shipped scenarios", () => {
       const why = heartViewSupport(models);
       expect(why).toBe("");
       const anatomy = file.startsWith("tof") ? "tof" : file === "hlhs.json" ? "hlhs" : "normal";
-      expect(buildOf(models)).toEqual({ anatomy, pulmonaryAtresia: file === "tof_pa.json" });
+      const arch = file === "iaa.json" ? "interrupted" : file === "coarctation.json" ? "coarctation" : "normal";
+      expect(buildOf(models)).toEqual({ anatomy, pulmonaryAtresia: file === "tof_pa.json", arch });
       for (const p of [...FAST_PATHS, ...SLOW_PATHS]) {
         const [m, ...rest] = p.split(".");
         if (anatomy === "hlhs" && m === "IVS") continue; // no septum between two working ventricles
+        if (m === "Coarctation" && !models[m]) continue; // only the arch-obstruction patients carry a shelf
         expect(models[m], p).toBeDefined();
         // a file does not store every read-out: what it lacks must exist on a fresh model of that type
         const Type = Object.values(ModelIndex as Record<string, any>).find((c) => c.model_type === models[m].model_type);
@@ -37,6 +39,18 @@ describe("heart view signals in the shipped scenarios", () => {
       }
     });
   }
+  it("narrows the isthmus of the coarctation and leaves the normal arch alone", () => {
+    const lumen = (n: string) => {
+      const models = modelsOf(`${n}.json`);
+      const read = (p: string) => p.split(".").reduce((o: any, k) => o?.[k], models) as number;
+      return shapeOf(read, 12.2, shuntsOf(read, 12.2), buildOf(models)).isthmus * 12.2;
+    };
+    expect(lumen("coarctation")).toBeGreaterThan(0);
+    expect(lumen("term_neonate_72h")).toBe(0);
+    expect(buildOf(modelsOf("iaa.json")).arch).toBe("interrupted");
+    expect(buildOf(modelsOf("coarctation.json")).arch).toBe("coarctation");
+    expect(buildOf(modelsOf("term_neonate_72h.json")).arch).toBe("normal");
+  });
   it("shows the outflow tract narrower with every grade of Fallot", () => {
     const rvot = ["tof_pink", "tof", "tof_severe", "tof_pa"].map((n) => {
       const models = modelsOf(`${n}.json`);
