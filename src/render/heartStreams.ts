@@ -38,11 +38,16 @@ export const STREAMS: StreamDef[] = [
   def("ascending", ["LV_AA", "RV_AA"], "ao", "ao"),
   def("coronary", ["AA_COR"], "ao", "ao"), // hlhs: all that flows, backwards, in the thin ascending aorta
   def("arch", ["AA_AAR"], "ao", "ao"),
-  def("descending", ["AAR_AD"], "ao", "ao"),
   def("neck0", HEAD, "ao", "ao", 0.45),
   def("neck1", HEAD, "ao", "ao", 0.25),
   def("neck2", HEAD, "ao", "ao", 0.3),
-  def("duct", ["AAR_DA"], "ao", "pa"),
+  // The duct's aortic end is the DESCENDING aorta, not the ascending one, so its blood is AD's. That is
+  // the same thing in a patient with an open arch (AD = AA there), and a different thing in exactly the
+  // patients this matters for: below an obstructed arch the descending aorta carries duct blood, so
+  // colouring this end from AA painted ascending-aortic blood - 94 % here against AD's 79 % - inside a
+  // duct that has none of it.
+  def("duct", ["AAR_DA"], "ad", "pa"),
+  def("descending", ["AAR_AD"], "ao", "ad"),
   def("fo", ["LA_RAIVCI", "LA_RASVC"], "la", "ra"),
   def("vsd", ["VSD"], "lv", "rv"),
 ];

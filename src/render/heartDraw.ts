@@ -2,6 +2,7 @@ import { BOX, coneWidth, outline, spline, type Coarctation, type Cone, type Hear
 import type { Labels } from "./heartReadouts";
 import { markOf, type Highlight } from "./heartMarks";
 import { STREAMS, streamLines, streaks, type StreamId } from "./heartStreams";
+import type { TintKey } from "./heartTint";
 
 // Paints one moment of the heart view on a 2D canvas. Back to front; each layer is painted in three
 // passes (edge, wall, blood) so parts that belong together run into each other without a seam.
@@ -386,7 +387,13 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
       if (!l || !m) continue;
       ctx.lineCap = "round";
       ctx.lineWidth = Math.min(6.5, Math.max(3, Math.min(l.width, l.width2) * 0.3));
-      ctx.strokeStyle = css(mix(tint[m.step < 0 ? d.to : d.from], WHITE, 0.55));
+      // In an interrupted type II arch the left subclavian hangs off the duct-fed segment, so the blood
+      // moving in it is the descending aorta's, not the ascending aorta's. The model lumps the upper body
+      // and supplies this stream from the upper-body resistors either way, so only the COLOUR has to
+      // follow the vessel it is drawn in.
+      const ductFedArm = id === "neck2" && o.arteriesNeckDistal.length > 0;
+      const key = (k: TintKey): TintKey => (ductFedArm && k === "ao" ? "ad" : k);
+      ctx.strokeStyle = css(mix(tint[key(m.step < 0 ? d.to : d.from)], WHITE, 0.55));
       const alpha = 0.3 + 0.6 * Math.min(1, m.speed / 4);
       for (const s of streaks(l, m.offset, m.step)) {
         ctx.globalAlpha = alpha * s.fade;
@@ -400,7 +407,9 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     }
   };
   // the duct carries the blood of the side it comes from
-  const ductTint = mix(tint.pa, tint.ao, motions.duct?.forward ?? 1);
+  // between the pulmonary artery and the DESCENDING aorta - the same as tint.ao when the arch is open,
+  // and duct blood rather than ascending-aortic blood when it is not
+  const ductTint = mix(tint.pa, tint.ad, motions.duct?.forward ?? 1);
 
   layer(ctx, [vessel(o.aortaDown, tint.ad)]);
   flow("descending");
