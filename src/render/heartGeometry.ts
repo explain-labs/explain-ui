@@ -477,12 +477,12 @@ export function outline(s: HeartShape): HeartOutline {
   // where the duct of a normal heart is drawn, and only then turns down to the trunk.
   const PA_MOUTH = pt(637, 358);
   // An interrupted arch gives the duct somewhere to go: the space the missing arch leaves is empty, and
-  // the duct genuinely occupies it. Running up through that space it clears paMain's upper edge (~y 320
-  // here) instead of lying along the trunk, so it reads as its own vessel - which matters, because in
-  // this lesion the duct IS the systemic supply. It joins the descending aorta low enough (y~297) to
-  // leave the break above it clear.
+  // the duct genuinely occupies it. So it takes the SAME shape as a normal heart's duct - down from the
+  // aorta's underside to the pulmonary trunk, through the open space under the arch - only rooted on the
+  // duct-fed segment instead of on the arch. That keeps most of it clear of paMain (drawn last, from
+  // y=315 down) and, more importantly, keeps it continuous with the two vessels it joins.
   const ductLine = interrupted
-    ? [pt(737, 288), pt(692, 312), pt(648, 340), pt(637, 356)]
+    ? [pt(716, 243), pt(672, 300), pt(637, 358)]
     : [ductMouth, pt(ductMouth.x - 62, ductMouth.y + 20), lerp(pt(ductMouth.x - 62, ductMouth.y + 20), PA_MOUTH, 0.55), PA_MOUTH];
   const aortaWhole = hlhs ? aortaLine.slice(rootEnd - 2) : aortaLine;
   const aortaMain = interrupted ? aortaLine.slice(0, archEndsAt) : aortaWhole;

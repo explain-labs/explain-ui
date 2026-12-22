@@ -413,10 +413,12 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   flow("paRight");
   const aorta = () => {
     layer(ctx, [
-      // the duct, unless the arch is interrupted: there the duct IS the lower body's only supply, so it
-      // must be seen, and it runs along the pulmonary trunk - which is drawn last, over everything. It is
-      // drawn after the trunk instead, below.
-      ...(o.duct && !o.aortaDistal ? [tapered(o.duct, ductTint)] : []),
+      // The duct shares the aorta's layer, in every patient including an interrupted arch. layer() draws
+      // every edge, then every wall, then every fill, so parts in ONE layer merge: there is no seam where
+      // the duct meets the aorta. Drawn in a layer of its own it gets a wall right round and reads as a
+      // detached tube instead of as a vessel continuous with the two it joins - which is how tof_pa, the
+      // scenario this is modelled on, gets its look. Its pulmonary end is blended into the trunk below.
+      ...(o.duct ? [tapered(o.duct, ductTint)] : []),
       ...o.arteriesNeck.map((t) => vessel(t, tint.ao)),
       ...(o.aortaRoot ? [tapered(o.aortaRoot, tint.ao)] : []),
       // a blind end is rounded, not cut off square: with the default butt cap an interrupted arch ends in
@@ -476,9 +478,6 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   if (o.aortaRoot) aorta();
   layer(ctx, [vessel(o.paFork, tint.pa), ...(o.paTrunk ? [trunk(o.paTrunk)] : []), vessel(o.paMain, tint.pa)]);
   if (!o.atresia.pulmonary) port(ctx, v.pulmonary, 6, 14, blood(ctx, o.rv, tint.rv), tint.pa, 0);
-  // an interrupted arch: the duct is the whole systemic supply and has to read as its own vessel, wall
-  // and all, rather than disappearing into the trunk it lies along
-  if (o.duct && o.aortaDistal) layer(ctx, [{ ...tapered(o.duct, ductTint), cap: "round" as CanvasLineCap }]);
   if (o.duct) {
     // open the wall of the pulmonary artery where the duct comes in
     const all = cone(o.duct);
