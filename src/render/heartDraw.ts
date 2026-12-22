@@ -50,6 +50,7 @@ interface Part {
   fill: string | CanvasGradient;
   width: number; // 0 = a closed chamber, else the lumen of a vessel
   sides?: Path2D; // where the wall is, when not all around
+  cap?: CanvasLineCap; // "round" for a vessel that ENDS, rather than running off the edge of the drawing
 }
 const vessel = (t: Tube, c: Rgb): Part => ({
   path: path(t.line, false),
@@ -98,7 +99,9 @@ function layer(ctx: CanvasRenderingContext2D, parts: Part[]) {
   const stroke = (p: Part, extra: number, color: string | CanvasGradient) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = p.width + 2 * extra;
+    ctx.lineCap = p.cap ?? "butt";
     ctx.stroke(p.sides ?? p.path);
+    ctx.lineCap = "butt";
   };
   for (const p of parts) stroke(p, p.wall + LINE, EDGE);
   for (const p of parts) stroke(p, p.wall, p.wallColor);
@@ -410,15 +413,20 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   flow("paRight");
   const aorta = () => {
     layer(ctx, [
-      ...(o.duct ? [tapered(o.duct, ductTint)] : []),
+      // the duct, unless the arch is interrupted: there the duct IS the lower body's only supply, so it
+      // must be seen, and it runs along the pulmonary trunk - which is drawn last, over everything. It is
+      // drawn after the trunk instead, below.
+      ...(o.duct && !o.aortaDistal ? [tapered(o.duct, ductTint)] : []),
       ...o.arteriesNeck.map((t) => vessel(t, tint.ao)),
       ...(o.aortaRoot ? [tapered(o.aortaRoot, tint.ao)] : []),
-      vessel(o.aorta, tint.ao),
+      // a blind end is rounded, not cut off square: with the default butt cap an interrupted arch ends in
+      // a flat edge and reads as a box rather than as a vessel that stops
+      { ...vessel(o.aorta, tint.ao), ...(o.aortaDistal ? { cap: "round" as CanvasLineCap } : {}) },
       // an interrupted arch: the descending aorta is a separate vessel, fed only by the duct - and in
       // type II the left subclavian comes off it, so that arm is perfused with duct blood too. Both are
       // tinted from AD rather than AA, which is the whole point of the drawing: you can see where the
       // blood changes.
-      ...(o.aortaDistal ? [vessel(o.aortaDistal, tint.ad)] : []),
+      ...(o.aortaDistal ? [{ ...vessel(o.aortaDistal, tint.ad), cap: "round" as CanvasLineCap }] : []),
       ...o.arteriesNeckDistal.map((t) => vessel(t, tint.ad)),
     ]);
     flow("ascending", "coronary", "arch", "neck0", "neck1", "neck2");
@@ -468,6 +476,9 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   if (o.aortaRoot) aorta();
   layer(ctx, [vessel(o.paFork, tint.pa), ...(o.paTrunk ? [trunk(o.paTrunk)] : []), vessel(o.paMain, tint.pa)]);
   if (!o.atresia.pulmonary) port(ctx, v.pulmonary, 6, 14, blood(ctx, o.rv, tint.rv), tint.pa, 0);
+  // an interrupted arch: the duct is the whole systemic supply and has to read as its own vessel, wall
+  // and all, rather than disappearing into the trunk it lies along
+  if (o.duct && o.aortaDistal) layer(ctx, [{ ...tapered(o.duct, ductTint), cap: "round" as CanvasLineCap }]);
   if (o.duct) {
     // open the wall of the pulmonary artery where the duct comes in
     const all = cone(o.duct);
