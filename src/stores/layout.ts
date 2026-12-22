@@ -7,8 +7,10 @@ import { reactive, ref } from "vue";
 export type LayoutColumn = "control" | "viz" | "monitor";
 
 export const useLayoutStore = defineStore("layout", () => {
-  const controlTab = ref("editor"); // tasks | editor | ecls | resuscitation | pregnancy | scaler | events
-  const vizTab = ref("diagram"); // heart | diagram | doppler | sle6000 | chart | loop | chat | builder | docs
+  // The app opens on the first tab of each strip: the nudges a user reaches for, beside the beating
+  // heart. Every tour switches to the tab it needs, so none of them depends on what opens here.
+  const controlTab = ref("tasks"); // tasks | editor | ecls | resuscitation | pregnancy | scaler | events
+  const vizTab = ref("heart"); // heart | diagram | doppler | sle6000 | chart | loop | chat | builder | docs
   const monitorTab = ref("monitoring"); // monitoring | monitor
 
   // read-outs shown on the Heart tab; kept here because the page rebuilds its tabs for every patient
