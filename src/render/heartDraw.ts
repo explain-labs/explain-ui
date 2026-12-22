@@ -62,6 +62,31 @@ const vessel = (t: Tube, c: Rgb): Part => ({
 });
 
 /**
+ * The mouth of a vessel seen FACE ON, in the wall of a chamber that is cut open: a filled disc in the
+ * arriving blood's colour, ringed by the chamber's own wall and darkening towards the middle so it
+ * reads as a hole you look into rather than a spot of paint. Used for the coronary sinus ostium of
+ * cardiac-type TAPVC, which the Basel figure draws the same way and for the same reason - that route
+ * is too short, and runs through too crowded a part of the drawing, for a side view of a tube to read.
+ */
+function ostium(ctx: CanvasRenderingContext2D, h: Hole, tone: Rgb, chamber: Rgb) {
+  const r = h.width / 2;
+  const g = ctx.createRadialGradient(h.center.x - r * 0.25, h.center.y - r * 0.25, r * 0.1, h.center.x, h.center.y, r);
+  g.addColorStop(0, css(mix(tone, BLACK, 0.45)));
+  g.addColorStop(0.55, css(tone));
+  g.addColorStop(1, css(mix(tone, WHITE, 0.2)));
+  const disc = new Path2D();
+  disc.ellipse(h.center.x, h.center.y, r, r * 0.82, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = EDGE;
+  ctx.lineWidth = 2 * LINE;
+  ctx.stroke(disc);
+  ctx.strokeStyle = css(mix(chamber, WHITE, 0.45));
+  ctx.lineWidth = VESSEL_WALL;
+  ctx.stroke(disc);
+  ctx.fillStyle = g;
+  ctx.fill(disc);
+}
+
+/**
  * Where the anomalous vein of TAPVC empties into the caval vein. Its end runs down inside the cava,
  * which is drawn over it - so without this the vein simply disappears behind the cava and reads as
  * passing BEHIND it rather than joining it. Here the last stretch is painted again on top, with the
@@ -273,14 +298,18 @@ const LABEL_AT: Record<keyof Labels, Pt> = {
 const LABEL_AT_TAPVC: Partial<Record<keyof Labels, Pt>> = {
   pv: { x: 362, y: 170 },
 };
-function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number, tapvc: boolean) {
+// the cardiac type has no vessel up there at all: its label goes on the confluence's visible right end
+const LABEL_AT_TAPVC_CARDIAC: Partial<Record<keyof Labels, Pt>> = {
+  pv: { x: 906, y: 452 },
+};
+function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number, tapvc: boolean, cardiac: boolean) {
   const size = Math.max(23, 12 / k); // at least 12 px on the screen
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const [key, l] of Object.entries(t.labels) as [keyof Labels, NonNullable<Labels[keyof Labels]>][]) {
     const lines = [l.name, t.pressures ? l.pressure : "", t.saturations ? l.saturation : ""].filter(Boolean);
     if (lines.length < 2) continue;
-    const at = (tapvc ? LABEL_AT_TAPVC[key] : undefined) ?? LABEL_AT[key];
+    const at = (tapvc ? (cardiac ? LABEL_AT_TAPVC_CARDIAC[key] : LABEL_AT_TAPVC[key]) : undefined) ?? LABEL_AT[key];
     lines.forEach((line, i) => {
       const y = at.y + (i - (lines.length - 1) / 2) * size * 1.2;
       ctx.font = `${i ? 600 : 400} ${i ? size : size * 0.85}px system-ui, sans-serif`;
@@ -534,10 +563,19 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     vessel(o.ivc, tint.ivc),
     chamber(o.ra, tint.ra, ATRIUM_WALL, MUSCLE_ATRIUM),
   ]);
-  if (o.anomalousVein) confluxion(ctx, o.anomalousVein, tint.pv, tint.svc);
+  // the blend fades into whatever the channel empties into: the caval vein for the supracardiac route,
+  // the right atrium itself for the cardiac one
+  // the blend fades into whatever the channel empties into; the cardiac route reaches the atrium
+  // through an ostium in its wall, which is drawn first so the blend sits in its mouth
+  // the cardiac route's mouth, inside the opened right atrium, seen face on
+  if (o.pvcOstium) ostium(ctx, o.pvcOstium, tint.pv, tint.ra);
+  if (o.anomalousVein && !o.pvcCardiac) confluxion(ctx, o.anomalousVein, tint.pv, tint.svc);
   flow("svc", "ivc");
-  // last, so it traces over whatever covered it
+  // last, so they trace over whatever covered them. The cardiac route is traced too: all of it runs
+  // behind the left atrium and then inside the right one, so without the dashes there is nothing to
+  // see between the confluence and the ostium.
   if (o.confluence) hiddenCourse(ctx, o.confluence, tint.pv, k);
+  if (o.anomalousVein && o.pvcCardiac) hiddenCourse(ctx, o.anomalousVein, tint.pv, k);
   if (o.fo) {
     port(ctx, hole(o.fo), o.fo.depth / 2 + 4, o.fo.depth / 2 + 4, blood(ctx, o.la, tint.la), tint.ra);
     if (o.atresia.left) remnants(ctx, o.fo);
@@ -602,6 +640,6 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     const margin = (w / k - BOX.w) / 2;
     marks(ctx, highlight, o, k, BOX.x - margin, BOX.x + BOX.w + margin);
   }
-  if (text) labels(ctx, text, k, !!o.confluence);
+  if (text) labels(ctx, text, k, !!o.confluence, o.pvcCardiac);
   ctx.restore();
 }

@@ -33,6 +33,7 @@ export const SCENARIO_LABELS: Record<string, string> = {
   iaa: "Interrupted aortic arch (type B) with VSD",
   tapvc: "TAPVC, supracardiac, unobstructed",
   tapvc_obstructed: "TAPVC, supracardiac, obstructed",
+  tapvc_cardiac: "TAPVC, cardiac, via coronary sinus",
 };
 
 /** The name to show for a scenario key, or the key itself when it has no label. */

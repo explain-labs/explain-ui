@@ -56,6 +56,7 @@ export function shapeOf(read: Read, annulusMm: number, shunts: Shunts, build: Bu
     ...shunts,
     anatomy: build.anatomy,
     arch: build.arch,
+    pvcCardiac: build.pvcCardiac,
     rvot: build.pulmonaryAtresia ? 0 : shunts.rvot,
     lv: size("LV"),
     rv: size("RV"),
@@ -90,6 +91,7 @@ export interface Build {
   anatomy: Anatomy;
   pulmonaryAtresia: boolean;
   arch: Arch;
+  pvcCardiac: boolean; // tapvc: drains into the right atrium (Darling type II) rather than a systemic vein
 }
 export function buildOf(models: any): Build {
   const open = (m: string) => !!models?.[m]?.is_enabled && !models[m].no_flow;
@@ -109,7 +111,18 @@ export function buildOf(models: any): Build {
   // model means a shelf of ductal tissue at the isthmus, an isthmus that carries no flow means the arch
   // is interrupted.
   const arch: Arch = models?.AAR_AD?.no_flow === true ? "interrupted" : models?.Coarctation?.is_enabled ? "coarctation" : "normal";
-  return { anatomy, pulmonaryAtresia: anatomy === "tof" && !open("RV_PA"), arch };
+  // Which Darling type, from the channel's declared outlet. A connection that empties into the right
+  // atrium is the cardiac type (through the coronary sinus, or straight into the atrium); anything
+  // else is a systemic vein and so the supracardiac route. The outlet is read as a NAME rather than
+  // from the resistor's comp_to, which is an object reference by the time the model is running and
+  // does not survive the trip to this side.
+  const outlet = String(models?.Tapvc?.outlet ?? "");
+  return {
+    anatomy,
+    pulmonaryAtresia: anatomy === "tof" && !open("RV_PA"),
+    arch,
+    pvcCardiac: anatomy === "tapvc" && ["RAIVCI", "RASVC", "RA"].includes(outlet),
+  };
 }
 
 /** Why this patient has no heart view, or "" when it has one. */
