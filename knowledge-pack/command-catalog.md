@@ -24,7 +24,7 @@ Rules of thumb:
   compose with interventions and weight-scaling. E.g. stiffer LV → `LV.el_max_factor_ps` 1.3.
 - Only fields listed here are accepted; readonly measured-outputs and structural wiring are omitted.
 
-Snapshot: **46 model_types**, **529 settable params**, **53 functions**
+Snapshot: **47 model_types**, **534 settable params**, **53 functions**
 (+ 71 Guided commands, 7 diagram actions). Regenerate with `node scripts/build_command_catalog.mjs`.
 
 ---
@@ -280,6 +280,15 @@ _setProp_:
 - `svr_factor_ven` — svr factor (venules) (factor, venules, range -10–10)
 - `pvr_factor_art` — pvr factor (arterioles) (factor, arterioles, range -10–10)
 - `pvr_factor_ven` — pvr factor (venules) (factor, venules, range -10–10)
+
+### Coarctation
+
+_setProp_:
+- `diameter_open` — isthmus lumen, duct open (mm) (number, mm, range 0.1–12)
+- `diameter_closed` — isthmus lumen, duct closed (mm) (number, mm, range 0–12)
+- `shelf_exponent` — shelf exponent (number) _(extra)_
+- `discharge_coeff` — discharge coefficient (number, range 0.1–1) _(extra)_
+- `is_enabled` — enabled (boolean) _(all)_
 
 ### Container
 
