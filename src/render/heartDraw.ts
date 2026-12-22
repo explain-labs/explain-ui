@@ -414,8 +414,12 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
       ...o.arteriesNeck.map((t) => vessel(t, tint.ao)),
       ...(o.aortaRoot ? [tapered(o.aortaRoot, tint.ao)] : []),
       vessel(o.aorta, tint.ao),
-      // an interrupted arch: the descending aorta is a separate vessel, fed only by the duct
+      // an interrupted arch: the descending aorta is a separate vessel, fed only by the duct - and in
+      // type II the left subclavian comes off it, so that arm is perfused with duct blood too. Both are
+      // tinted from AD rather than AA, which is the whole point of the drawing: you can see where the
+      // blood changes.
       ...(o.aortaDistal ? [vessel(o.aortaDistal, tint.ad)] : []),
+      ...o.arteriesNeckDistal.map((t) => vessel(t, tint.ad)),
     ]);
     flow("ascending", "coronary", "arch", "neck0", "neck1", "neck2");
     if (o.coarctation) shelf(ctx, o.coarctation, ductTint);
