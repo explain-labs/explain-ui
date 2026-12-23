@@ -24,7 +24,7 @@ export class HeartRenderer implements RendererAdapter {
   private slot: number[] = FAST_PATHS.map(() => -1);
   private values = new Map<string, number>();
   private shunts: Shunts = { ductAo: 0, ductPa: 0, fo: 0, vsd: 0, rvot: 0, isthmus: 0, pvc: 0, pvcLumen: 0 };
-  private build: Build = { anatomy: "normal", pulmonaryAtresia: false, arch: "normal", pvcCardiac: false };
+  private build: Build = { anatomy: "normal", pulmonaryAtresia: false, arch: "normal", pvcCardiac: false, pvcInfra: false };
   private motions: Motions = {};
   private lastT = NaN;
   private text: HeartText | null = null;

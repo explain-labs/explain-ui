@@ -32,6 +32,7 @@ describe("heart view signals in the shipped scenarios", () => {
         arch,
         // the Darling type comes from the channel's declared outlet, so only the cardiac patient is true
         pvcCardiac: file === "tapvc_cardiac.json",
+        pvcInfra: file.startsWith("tapvc_infracardiac"),
       });
       for (const p of [...FAST_PATHS, ...SLOW_PATHS]) {
         const [m, ...rest] = p.split(".");
