@@ -10230,6 +10230,7 @@ A scenario file is a single JSON document that describes one complete patient/ex
 > | `tof_pink`, `tof`, `tof_severe`, `tof_pa` | tetralogy of Fallot at 72 h, four grades | `_make_tof.mjs` | [TofReference](./TofReference.md) |
 > | `hlhs` | hypoplastic left heart syndrome, 48 h, on PGE1 | `_make_hlhs.mjs` | [HlhsReference](./HlhsReference.md) |
 > | `paivs`, `paivs_small_rv` | pulmonary atresia, intact ventricular septum, 72 h, on PGE1: tripartite RV / small RV | `_make_paivs.mjs` | [PaivsReference](./PaivsReference.md) |
+> | `pavsd_mapca_duct`, `pavsd_mapca` | pulmonary atresia, VSD and MAPCAs, 72 h, balanced: dual supply (duct on PGE1 + collaterals) / collaterals only | `_make_pavsd.mjs` | [PavsdReference](./PavsdReference.md) |
 > | `adult_female` | healthy woman, 26 y, 60 kg, 1.65 m | `_make_adult_female.mjs` | [AdultFemaleReference](./AdultFemaleReference.md) |
 > | `adult_male` | healthy man, 26 y, 78 kg, 1.80 m | `_make_adult_female.mjs --subject male` | [AdultMaleReference](./AdultMaleReference.md) |
 > | `adult_female_pregnant_24wk`, `_30wk`, `_36wk` | `adult_female` pregnant at 24, 30 and 36 weeks | `_make_adult_female_pregnant.mjs --ga` | [PregnancyReference](./PregnancyReference.md) |
@@ -10451,6 +10452,108 @@ A flat JSON array of scenario filename stems, e.g.:
 ```
 
 Each entry `X` maps to `model_definitions/X.json` and is a valid argument to `Model.load("X")`. Add a scenario here to make it selectable in consuming apps. (In explain-ui, `sync-scenarios.mjs` rebuilds its served `index.json` as the union of the canonical set and any local snapshots.)
+
+````
+
+### FILE: explain-engine/docs/Mapca.md
+
+````markdown
+# Mapca
+
+`component_models/Mapca.js` — one major aortopulmonary collateral artery (MAPCA): a vessel from the
+descending aorta into an intrapulmonary artery, sized by its lumen in millimetres.
+
+## Why the model exists
+
+In pulmonary atresia with a ventricular septal defect the lungs may be supplied, wholly or in part, by
+collateral arteries that arise from the descending thoracic aorta (or its branches) and run to the hilum,
+where they join intrapulmonary arteries. They are remnants of the fetal segmental connections between the
+dorsal aorta and the lung buds, which normally regress once the central pulmonary arteries form
+(Rudolph, *Congenital Diseases of the Heart*, 3rd ed, ch. 14). Patients have two to five of them, median
+four, supplying a median of 15 of the 20 lung segments (Reddy 1995,
+doi [10.1016/S0022-5223(95)70305-5](https://doi.org/10.1016/S0022-5223(95)70305-5)).
+
+What a collateral does to the circulation is set by its lumen:
+
+- **Unobstructed**, it carries systemic arterial pressure into the lung. Flow is limited only by the
+  pulmonary vascular resistance, which is why large MAPCAs flood the lungs as that resistance falls and
+  load the left ventricle into failure within weeks.
+- **Narrowed** — at its origin from the aorta or along its course — it limits the flow and protects the
+  lung from systemic pressure, at the price of cyanosis. Stenoses are seldom significant in the newborn
+  but develop and progress with age (Rudolph ch. 14).
+
+So the lumen is what a teacher wants to move, and it is given in millimetres, as an angiogram or CT
+measures it, not as a resistance. Before this model the engine had no collateral vessel at all
+([chd_duct_fo_dependent](./chd_duct_fo_dependent.md) §3), and `pa_vsd` was built duct-only.
+
+## What it does
+
+The collateral is one `Resistor` from `comp_from` (the descending aorta, `AD`) to `comp_to` (an
+intrapulmonary artery compartment, `LL_ART` or `RL_ART`). The `Mapca` owns it as a component and
+rewrites it every step:
+
+```
+viscous      r = Poiseuille(diameter, length - stenosis_length) + Poiseuille(stenosis_diameter, stenosis_length)
+convective   B = orifice_b(narrowest lumen, discharge_coeff)          (helpers/Orifice)
+resistor     r_for = r_back = r,  r_k = B       ->  ΔP = r·Q + B·Q²   (solved exactly by the Resistor)
+```
+
+Poiseuille is `R = 8·μ·L / (π·r⁴)` with the viscosity of the upstream compartment, so the flow scales
+with roughly the fourth power of the lumen. Because the viscous and the convective term are both set by
+the same lumen, the gradient and the Doppler velocity are one calculation.
+
+Several collaterals to the same lung act in parallel. A `diameter` of 0 occludes the collateral (ligation,
+coil occlusion, or unifocalization taking it off the aorta): the resistor is sealed and the outputs read 0.
+
+## Properties
+
+| Property | Unit | Default | Meaning |
+|---|---|---|---|
+| `resistor` | – | `""` | name of the owned `Resistor` component (its `comp_from` / `comp_to` place the collateral) |
+| `diameter` | mm | 3.0 | lumen of the collateral; 0 = occluded |
+| `length` | mm | 25 | aortic origin to hilum (a term neonate) |
+| `stenosis_diameter` | mm | 0 | lumen of a stenotic segment; 0 = none |
+| `stenosis_length` | mm | 3 | length of that segment |
+| `discharge_coeff` | – | 0.9 | vena-contracta contraction at the narrowest lumen: ~0.9 for a smooth vessel, ~0.65 for a discrete origin stenosis |
+
+Read-outs: `diameter_min` (narrowest lumen, mm), `viscosity` (cP), `res` (mmHg·s/L), `bernoulli_b`
+(mmHg·s²/L²), `flow` (L/s, aorta → lung positive), `pres_drop` (mmHg), `velocity` (jet velocity at the
+narrowest lumen, m/s, signed with the flow), and the per-beat envelope `velocity_peak` / `velocity_min`
+(the systolic peak and the end-diastolic value a Doppler of the collateral would show).
+
+## In a scenario
+
+The scenario adds the collateral and its resistor as model definitions, so they are built, stepped and
+serialized like any other model (`scripts/_make_pavsd.mjs`, `mapcaDefinition`):
+
+```json
+"MAPCA_R1": {
+  "name": "MAPCA_R1", "model_type": "Mapca", "is_enabled": true, "resistor": "MAPCA_R1_RES",
+  "diameter": 1.7, "length": 25, "stenosis_diameter": 0, "stenosis_length": 3, "discharge_coeff": 0.9,
+  "components": {
+    "MAPCA_R1_RES": { "name": "MAPCA_R1_RES", "model_type": "Resistor", "is_enabled": true,
+                      "comp_from": "AD", "comp_to": "RL_ART", "r_for": 1e8, "r_back": 1e8, "r_k": 0 }
+  }
+}
+```
+
+The lung arteries are `BloodVessel`s, which own and rewrite their **input** resistors every step. The
+collateral's resistor is not one of those inputs (`LL_ART.inputs` lists only `PAAL`), so the `Mapca` is
+its only writer.
+
+## Not modelled
+
+- **Segmental anatomy.** The lung is two compartments, so a collateral supplies a whole lung, not one
+  lobe, and dual supply inside a segment is represented only as far as a collateral and a native artery
+  feed the same lung compartment.
+- **Change with age.** The thickening, tortuosity and progressive stenosis collaterals acquire over months,
+  and the pulmonary vascular disease that unobstructed systemic pressure causes, are not computed. Move
+  `stenosis_diameter` by hand to show them.
+- **Collaterals from other arteries** (subclavian, coronary — about 10 % have coronary-to-pulmonary
+  collaterals, Amin 2000) can be placed by pointing `comp_from` at another compartment; the shipped
+  scenarios use the descending aorta only.
+
+See [PavsdReference](./PavsdReference.md) for the two calibrated patients.
 
 ````
 
@@ -11373,6 +11476,124 @@ The RV is a blind chamber: it fills from the right atrium in diastole and, with 
 ## Sources
 
 Rudolph AM, *Congenital Diseases of the Heart*, 3rd ed., 2009, ch 15 (Fig 15.4). Lee 2009 [10.3349/ymj.2009.50.2.245](https://doi.org/10.3349/ymj.2009.50.2.245). Giordano 2022 [10.1111/echo.15358](https://doi.org/10.1111/echo.15358). Manhem 2025 [10.1007/s00246-024-03566-x](https://doi.org/10.1007/s00246-024-03566-x). Satou 2000 [10.1016/s0002-9149(00)00763-3](https://doi.org/10.1016/s0002-9149(00)00763-3). Akagi 1993 [10.1016/0002-9149(93)90356-h](https://doi.org/10.1016/0002-9149(93)90356-h). Gentles 1993 (PMID 8222152). Matter 2013 [10.1007/s00246-012-0608-x](https://doi.org/10.1007/s00246-012-0608-x). Hanley 1993 (PMID 8445920).
+
+````
+
+### FILE: explain-engine/docs/PavsdReference.md
+
+````markdown
+# PA-VSD-MAPCA reference (pavsd_mapca_duct, pavsd_mapca, 72 h)
+
+Two term neonates (3.545 kg, 72 h) with **pulmonary atresia, a ventricular septal defect and major
+aortopulmonary collateral arteries (MAPCAs)**, in the two patterns of pulmonary blood supply drawn by the
+Basel CHD diagrams. Both are generated from `term_neonate_72h` by `scripts/_make_pavsd.mjs` (lever table
+in its header), given the interventricular septum with `scripts/_add_septum.mjs`, and validated against
+literature reference sets:
+
+```
+python3 scripts/reference/_build_pavsd_reference.py .
+node scripts/probe_term_reference.mjs pavsd_mapca_duct --ref scripts/reference/pavsd_mapca_duct.json
+node scripts/probe_term_reference.mjs pavsd_mapca      --ref scripts/reference/pavsd_mapca.json
+```
+
+| Scenario | Pulmonary supply | Collaterals | Duct | Basel figure |
+|---|---|---|---|---|
+| `pavsd_mapca_duct` | dual: small confluent central PAs fed by the duct, plus collaterals | 2 × 1.5 mm (one per lung) | 2.5 mm on PGE1 | `079` |
+| `pavsd_mapca` | collaterals only: no central PAs, no duct | 4 × 1.7 mm (two per lung) | closed | `080`, `080_2` |
+
+Shared, from `tof_pa` ([TofReference](./TofReference.md)): a large malaligned VSD (8 mm), the aorta overriding
+it (`RV_AA`), an atretic pulmonary valve (`RV_PA` disabled), an RV free wall as thick as the LV's, and the
+hypoxic ventilatory depression re-anchored to the resting PaO₂. Each collateral is a
+[`Mapca`](./Mapca.md) from the descending aorta (`AD`) to a lung artery (`LL_ART` / `RL_ART`).
+
+## The physiology
+
+Both ventricles eject into the overriding aorta at the same systemic pressure (the VSD is non-restrictive),
+and systemic and pulmonary venous blood mix completely, so the aortic and pulmonary-artery saturations are
+the same and SpO₂ is set by Qp:Qs alone (Rudolph ch 14). Every source of pulmonary flow — duct and
+collaterals — is aortic blood.
+
+What decides the clinical picture is how much the collaterals let through. Rudolph and Trezzi 2022
+(doi [10.3390/children9040515](https://doi.org/10.3390/children9040515)) describe three groups: **cyanotic**
+(narrow collaterals or tiny native PAs), **heart failure** (large collaterals flooding the lungs and loading
+the LV within weeks), and **balanced** (mild cyanosis, no failure; most of these need no neonatal
+treatment). Both patients here are balanced (user decision 2026-12-23).
+
+**The two patterns.** About 20 % have no intrapericardial native pulmonary arteries (Barron 2018); in a fetal
+series of 24, 6 were MAPCA-dependent, 7 had dual supply and 11 were duct-dependent (Uygur 2023). With large
+collaterals a duct is often not found at all (Rudolph). The dual-supply patient keeps a duct on PGE1 and
+hypoplastic native PAs (`PAAL` / `PAAR` resistance ×4); the MAPCA-only patient has neither, and needs no
+prostaglandin.
+
+**The lumen is a steep lever.** Flow scales with roughly the fourth power of the collateral lumen.
+Generator sweep, MAPCA-only patient (4 collaterals, 120–180 s settle):
+
+| Lumen, mm | 1.4 | 1.6 | 1.7 | 1.8 | 2.0 | 2.2 |
+|---|---|---|---|---|---|---|
+| SpO₂, % | 73 | 78 | 81 | 82 | 85 | 85 |
+| Qp:Qs | 0.87 | 1.25 | 1.35 | 1.69 | 1.95 | 2.20 |
+
+A tenth of a millimetre moves the baby between the cyanotic and the overcirculated group, which is the
+clinical point of collateral stenosis: narrowing a collateral (`Mapca.stenosis_diameter`) shows the
+progressive cyanosis Rudolph describes, and widening one shows the flooded lung.
+
+**Duct closure is the teaching contrast.** In `tof_pa` (duct-only) closing the duct drops SpO₂ to ~1 %. In
+`pavsd_mapca_duct` the collaterals keep part of the lung flow and SpO₂ falls to 61 %. `pavsd_mapca` has no
+duct to close.
+
+## Results (probe_term_reference, 180 s settle, 20 s window)
+
+`pavsd_mapca_duct`: 23 ok, 8 report-only, 0 off. `pavsd_mapca`: 23 ok, 7 report-only, 0 off. No limitations.
+
+| Row | `pavsd_mapca_duct` | `pavsd_mapca` | Reference | Source |
+|---|---|---|---|---|
+| SpO₂, % | 80.0 | 80.4 | 80–88 (target) | Trezzi 2022, Rudolph (user target) |
+| Qp:Qs | 1.39 | 1.40 | 1.0–1.5 (target) | Trezzi 2022, Rudolph (user target) |
+| Qs, mL/kg/min | 162 | 164 | 108–284 | term LVO (borrowed) |
+| RV − LV peak, mmHg | −0.5 | −0.5 | −5 to 5 | Rudolph (non-restrictive VSD) |
+| Systemic venous so₂, % | 56.8 | 56.9 | 55–65 | Rudolph Fig 14.3 (as `tof_pa`) |
+| MAP, mmHg | 49.7 | 49.4 | 45–72 | term (borrowed) |
+| RA mean, mmHg | 3.9 | 3.8 | 2–8 | Rudolph Figs 14.2–14.4 |
+| pH, pCO₂, lactate | 7.44, 31.4, 1.5 | 7.44, 31.5, 1.5 | term (borrowed) | |
+| Collaterals | 2 | 4 | 2–5 | Reddy 1995 |
+| Collateral flow, mL/kg/min | 80 | 229 | ≥ 0 (aorta → lung) | rule |
+| Collateral share of Qp, % | 36 | 100 | – / 99–100 | reported / definition |
+| Native central PA flow, mL/kg/min | 144 | 0 | ≥ 0 / 0 | rule / definition |
+| Duct, mL/kg/min | 144 | 0 | ≥ 0 / 0 | rule / definition |
+| Collateral Doppler, m/s (peak / end-diastolic) | 2.23 / 0.77 | 2.36 / 0.96 | – | reported |
+| Lung arterial mean, mmHg | 22.7 | 23.0 | – | reported |
+| SpO₂ after duct closure | 61 % | – | ≥ 40 (no collapse) | rule (dual supply) |
+
+## Limitations and gaps
+
+- **The targets are not cohort values.** No neonatal cohort reports SpO₂ or Qp:Qs for the balanced group;
+  80–88 % and 1.0–1.5 were set from complete mixing (user decision 2026-12-23). Ugurlucan 2009 (68–83 %
+  before a shunt) is a sicker group and supports only the lower end.
+- **SpO₂ sits at the bottom of its target.** The systemic output is low (~163 mL/kg/min against the term
+  baby's ~200), so the systemic venous return is desaturated (57 %), and with complete mixing a SpO₂ above
+  ~85 % would need Qp:Qs above ~1.7. The Qp:Qs target was kept and SpO₂ follows from it. The same low output
+  is behind `tof_pa`'s MAP of 47.
+- **The collaterals are restrictive.** Their lung arteries sit at ~23 mmHg mean, not at systemic pressure:
+  a 1.5–1.7 mm, 25 mm long vessel takes off about half the aortic pressure. That is what keeps these babies
+  balanced; an unobstructed collateral (Rudolph) belongs to the overcirculated group. No neonatal collateral
+  diameters were found; the lumen is the calibration lever.
+- **Whole lungs, not segments.** Each lung is one compartment, so collaterals supply whole lungs and the
+  segmental pattern of dual supply is not represented (see [Mapca](./Mapca.md)).
+- **No time course.** Collateral stenosis and pulmonary vascular disease develop over months; these are 72 h
+  snapshots.
+- **Gaps with no PA-VSD-MAPCA neonatal data:** heart rate, blood pressure, gases, lactate, systemic output.
+  Graded C (borrowed from `term_neonate_72h`, as in the ToF and PA-IVS sets).
+
+## Sources
+
+- Rudolph AM. *Congenital Diseases of the Heart: Clinical-Physiological Considerations*, 3rd ed. Wiley-Blackwell 2009, ch 14.
+- Trezzi M et al. The modern surgical approach to PA/VSD/MAPCAs. *Children* 2022;9:515. doi [10.3390/children9040515](https://doi.org/10.3390/children9040515)
+- Reddy VM, Liddicoat JR, Hanley FL. Midline one-stage complete unifocalization. *J Thorac Cardiovasc Surg* 1995;109:832–45. doi [10.1016/S0022-5223(95)70305-5](https://doi.org/10.1016/S0022-5223(95)70305-5)
+- Barron DJ, Botha P. Approaches to pulmonary atresia with MAPCAs. *Semin Thorac Cardiovasc Surg Pediatr Card Surg Annu* 2018;21:64–74. doi [10.1053/j.pcsu.2017.11.001](https://doi.org/10.1053/j.pcsu.2017.11.001)
+- Uygur L et al. Pulmonary atresia and VSD: fetal echocardiography and MAPCAs. *Echocardiography* 2023;40:1259–68. doi [10.1111/echo.15706](https://doi.org/10.1111/echo.15706)
+- Ugurlucan M et al. Modified central aortopulmonary shunt. *Thorac Cardiovasc Surg* 2009;57:85–90. doi [10.1055/s-2008-1039045](https://doi.org/10.1055/s-2008-1039045)
+- Soquet J, Barron DJ, d'Udekem Y. Management of PA/VSD/MAPCAs. *Ann Thorac Surg* 2019;108:601–12. doi [10.1016/j.athoracsur.2019.01.046](https://doi.org/10.1016/j.athoracsur.2019.01.046)
+- Basel CHD diagrams (University of Basel, CC BY-NC-ND 4.0), figures 079, 080 and 080_2: anatomy of the two patterns.
 
 ````
 
@@ -12659,6 +12880,7 @@ The reusable physical primitives every component model is built from.
 | [Shunts](./Shunts.md) | Intracardiac/extracardiac shunts (foramen ovale, VSD, intrapulmonary). |
 | [Pda](./Pda.md) | Ductus arteriosus: viscous (cone) + Bernoulli resistance on `AAR_DA`, drug-modulated diameter, Doppler velocity envelope. |
 | [Coarctation](./Coarctation.md) | Juxtaductal coarctation shelf: ductal tissue narrowing the aortic isthmus as the duct constricts, writing a Poiseuille penalty onto `AD`. |
+| [Mapca](./Mapca.md) | A major aortopulmonary collateral artery: a lumen in mm (with an optional stenosis) turned into a Poiseuille + Bernoulli resistance on its own aorta → lung resistor, with flow and the per-beat Doppler envelope. |
 | [PulmonaryVenousConnection](./PulmonaryVenousConnection.md) | The anomalous pulmonary venous channel of TAPVC: a lumen in mm turned into a Poiseuille + Bernoulli resistance on the re-pointed `PV_LA`, with the vertical vein's Doppler jet. |
 | [Placenta](./Placenta.md) | **Fetal** placenta: cord, villous circulation and exchange with a fixed maternal pool. |
 | [MaternalPlacenta](./MaternalPlacenta.md) | **Maternal** intervillous-space bed / spiral-artery perfusion. *(experimental)* |
@@ -12752,6 +12974,7 @@ Not tied to a single class — physiology/clinical background and scenario-build
 | [Fetus36wkReference](./Fetus36wkReference.md) | Reference values for a healthy fetus in utero at 36+0 weeks (2.7 kg), on the 24-week route: gases interpolated between Siggaard-Andersen's weeks 30 and 40, Kiserud's placental share after 32 weeks, the maternal pool from `adult_female_pregnant_36wk`; the matching JSON for validating `fetus_36wk`. |
 | [HlhsReference](./HlhsReference.md) | Textbook targets and the validated values for `hlhs`: stable 48 h HLHS (mitral + aortic atresia) on PGE1, generated by `scripts/_make_hlhs.mjs`. |
 | [PaivsReference](./PaivsReference.md) | Literature reference values for pulmonary atresia with intact ventricular septum at 72 h on PGE1, built on Rudolph ch 15, Lee 2009, Giordano 2022 and Manhem 2025: two patients (tripartite RV with severe TR, small RV with little TR), both suprasystemic, with the duct-closure test and the matching JSONs for validating `paivs` and `paivs_small_rv`. |
+| [PavsdReference](./PavsdReference.md) | Literature reference values for pulmonary atresia with VSD and MAPCAs at 72 h, built on Rudolph ch 14, Trezzi 2022 and Reddy 1995: two balanced patients (dual supply from a PGE1 duct plus collaterals, and collaterals only), the collateral-lumen ladder and the duct-closure contrast with `tof_pa`, with the matching JSONs for validating `pavsd_mapca_duct` and `pavsd_mapca`. |
 | [TofReference](./TofReference.md) | Literature reference values for tetralogy of Fallot at 72 h in four grades (pink, moderate, severe on PGE1, pulmonary atresia), built on Rudolph ch 14, with the matching JSONs for validating `tof_pink`, `tof`, `tof_severe`, `tof_pa`. |
 | [CoarctationReference](./CoarctationReference.md) | Literature reference values for aortic arch obstruction at 72 h, built on Rudolph ch 12 and Hysko 2023: one patient at three duct states (wide on PGE1, restricted, closed), with the matching JSONs for validating `coarctation` and `iaa`. |
 | [TapvcReference](./TapvcReference.md) | Literature reference values for TAPVC at 72 h, built on Xiang 2022, Zhu 2023, Jinghao 2014 and Rudolph ch 13: five patients across three Darling types — supracardiac at two vertical-vein lumens (wide and obstructed), cardiac via the coronary sinus, and infracardiac to the portal vein with the ductus venosus open or closed — with the obstruction ladder, the liver-resistance ladder, the duct manoeuvre that makes PGE1 the wrong drug, and the matching JSONs for validating `tapvc`, `tapvc_obstructed`, `tapvc_cardiac`, `tapvc_infracardiac` and `tapvc_infracardiac_obstructed`. |
@@ -14961,7 +15184,7 @@ The `probe_*.mjs` scripts, grouped by what they verify:
 | **Ventricular interaction** | `probe_septum.mjs`, `probe_septum_gain.mjs`, `probe_septum_slinker.mjs` | The interventricular septum ([Septum](./Septum.md)): with/without comparison under a PVR rise (LVO, LV EDV, EF, eccentricity index, atrial shunt); right-to-left and left-to-right cross-talk gains in systole and diastole; direct vs series interaction under PA banding. |
 | **PDA / CDH** | `probe_pda.mjs`, `probe_pda_ramp.mjs`, `probe_cdh.mjs` | PDA Doppler envelope classification; ductal Doppler features over a slow opening ramp; congenital diaphragmatic hernia phenotypes. |
 | **Echo Doppler** | `probe_doppler.mjs` | Read-outs at every site of the [Doppler](./Doppler.md) probe next to published values; `--duct MM` holds the duct at a size |
-| **CHD family** | `probe_as.mjs`, `probe_coarc.mjs`, `probe_dtga.mjs`, `probe_hlhs.mjs`, `probe_paivs.mjs`, `probe_pavsd.mjs`, `probe_ps.mjs`, `probe_ta.mjs`, `probe_tapvc.mjs`, `probe_tof.mjs` | Duct/FO-dependent congenital heart disease scenarios (aortic stenosis, coarctation, d-TGA, HLHS, PA-IVS, PA-VSD, pulmonary stenosis, tricuspid atresia, TAPVC, tetralogy of Fallot). Four families are validated against literature reference sets with `probe_term_reference.mjs <key> --ref scripts/reference/<key>.json`, each adding its own lesion read-outs and its own duct manoeuvre: ToF (`tof_pink`, `tof`, `tof_severe`, `tof_pa`, with the duct-closure test), the arch obstructions (`coarctation`, `iaa`, with the three-state wide/restricted/closed pass) TAPVC (`tapvc`, `tapvc_obstructed`, with a duct-**opening** pass — that lesion ships its duct closed and opening it must make the saturation worse) and PA-IVS (`paivs`, `paivs_small_rv`, with the duct-closure test). The matching `probe_*.mjs` remain quick looks. |
+| **CHD family** | `probe_as.mjs`, `probe_coarc.mjs`, `probe_dtga.mjs`, `probe_hlhs.mjs`, `probe_paivs.mjs`, `probe_pavsd.mjs`, `probe_ps.mjs`, `probe_ta.mjs`, `probe_tapvc.mjs`, `probe_tof.mjs` | Duct/FO-dependent congenital heart disease scenarios (aortic stenosis, coarctation, d-TGA, HLHS, PA-IVS, PA-VSD, pulmonary stenosis, tricuspid atresia, TAPVC, tetralogy of Fallot). Five families are validated against literature reference sets with `probe_term_reference.mjs <key> --ref scripts/reference/<key>.json`, each adding its own lesion read-outs and its own duct manoeuvre: ToF (`tof_pink`, `tof`, `tof_severe`, `tof_pa`, with the duct-closure test), the arch obstructions (`coarctation`, `iaa`, with the three-state wide/restricted/closed pass) TAPVC (`tapvc`, `tapvc_obstructed`, with a duct-**opening** pass — that lesion ships its duct closed and opening it must make the saturation worse) PA-IVS (`paivs`, `paivs_small_rv`, with the duct-closure test) and PA-VSD-MAPCA (`pavsd_mapca_duct` with the duct-closure test, `pavsd_mapca`, which has no duct). The matching `probe_*.mjs` remain quick looks. |
 
 > Every probe defaults to `term_neonate_72h`. `probe_pge1` (it needs a duct-dependent lesion) has no shipped scenario to run on. `probe_tune` takes the scenario first: `probe_tune.mjs term_neonate_72h --map 50 --co x0.8`. Check the script's `Usage:` header.
 
@@ -18274,8 +18497,15 @@ In these lesions the right-heart outflow to the lungs is obstructed or absent, s
   </details>
 
 - **A2 — Pulmonary atresia with VSD.** Lungs fed by the PDA and/or major aortopulmonary collateral arteries (MAPCAs). With a VSD the RV decompresses into the LV/aorta (Soquet 2019 [#11]; Presnell 2015 [#12]).
-  *Engine:* `RV_PA.no_flow = true`; `Shunts.diameter_vsd > 0`; `Pda` open. **Buildable without MAPCAs** — collateral vessels are not modelable (see [limitations](#3-engine-lever-summary--limitations)).
+  *Engine:* `RV_PA` disabled; `Shunts.diameter_vsd > 0`; the aorta overriding (`RV_AA`); `Pda` open or closed; collaterals as [`Mapca`](./Mapca.md) models (descending aorta → lung artery).
+  **✅ BUILT (rebuilt 2026-12-23 with MAPCAs)** as `pavsd_mapca_duct` (dual supply: hypoplastic central PAs on a 2.5 mm PGE1 duct + one 1.5 mm collateral per lung, Basel 079) and `pavsd_mapca` (four 1.7 mm collaterals, no central PAs, no duct, Basel 080), both balanced (SpO₂ ~80 %, Qp:Qs ~1.4). Needed one new component model, [`Mapca`](./Mapca.md). Closing the duct takes the dual-supply patient to 61 % instead of the duct-only `tof_pa`'s collapse. See [PavsdReference](./PavsdReference.md).
+
+  <details><summary>Archived: the 2026-06 <code>pa_vsd</code> build on the old engine (superseded)</summary>
+
+  *Engine (then):* `RV_PA.no_flow = true`; `Shunts.diameter_vsd > 0`; `Pda` open. **Buildable without MAPCAs** — collateral vessels are not modelable (see [limitations](#3-engine-lever-summary--limitations)).
   **✅ BUILT** as `pa_vsd` (validator `probe_pavsd.mjs`). Calibrated: **zero antegrade flow** (atretic `RV_PA`), a large VSD lets the **RV decompress into the LV/aorta** (`diameter_vsd: 5`, VSD flow RV→LV ≈ 450 mL/min, **RV/LV peaks equilibrated at 71/70 mmHg** — *not* a blind hypertensive RV, contrast PA-IVS), so the atrial septum stays intact (`diameter_fo: 0` — **not** FO-dependent); the **duct is the sole pulmonary supply** (`Pda.diameter_relative: 1.0`, fat 4 mm duct, ≈ 750 mL/min, no MAPCAs), mixed aortic blood → cyanosis (SpO₂ ≈ 78%, pO₂ ≈ 34), MAP 47. **Profoundly duct-dependent** — closing the duct crashes SpO₂ to ≈ 14% (the duct is the *only* pulmonary flow). *Calibration:* both ventricles eject into one aortic outlet, which the lumped model over-pumps, so `Heart.cont_factor_left/right: 0.6` normalizes the combined systemic output (a geometry compensation, not intrinsic weakness). Left heart normal → no engine change. **Limitation:** MAPCAs (a real alternative pulmonary supply) are not modelable — so duct closure here is more catastrophic than a MAPCA-supplied patient.
+
+  </details>
 
 - **A3 — Critical pulmonary stenosis.** Severe but not complete RVOT obstruction; duct-dependent when critical. A right→left atrial "pop-off" across the FO offloads the pressured RA (Latson 2001 [#13]; Aggarwal 2018 [#14]).
   *Engine:* `RV_PA.r_for`↑ (stenosis, keep some antegrade flow); `Pda` open; `Shunts.diameter_fo` for the atrial pop-off. **Fully buildable.**
@@ -18425,7 +18655,7 @@ These lesions depend on an **obligatory atrial-level shunt**; a restrictive or i
 
 **Genuine engine limitations — document and scope separately:**
 
-- **MAPCAs** (A2, A5) — there is no collateral-vessel model; pulmonary supply must come from the duct alone.
+- ~~**MAPCAs** (A2, A5)~~ **RESOLVED** — the [`Mapca`](./Mapca.md) component model (a lumen in mm on an aorta → lung resistor). Built into `pavsd_mapca_duct` and `pavsd_mapca`.
 - ~~**Aortic override** (A5 TOF)~~ **RESOLVED — JSON-only.** Enable the pre-wired `RV_AA` valve alongside `LV_AA` so both ventricles eject into the aorta; `RV_AA.r_for` sets the override share. Built as the `tof*` family.
 - **Atrialized RV** (A6 Ebstein) — the chamber set is fixed at build time; approximate with severe TR (`RA_RV.r_back`↓) plus a weak RV.
 
@@ -18446,7 +18676,7 @@ Each scenario follows the established workflow used for the CDH and PDA families
 - **Coarctation** (B3) + **IAA** (B4) — ✅ **built** (`coarctation`, `iaa`), rebuilt 2026-12-22 on the current engine with a literature reference set ([CoarctationReference](./CoarctationReference.md)). The descending-aorta ductal path turned out JSON-only (re-point `AAR_DA.comp_from` to `AD`), but coarctation needed one new component model, [`Coarctation`](./Coarctation.md), to make the shelf constrict with the duct.
 - **TAPVC** (D1) — ✅ **rebuilt 2026-12-22** (`tapvc` + `tapvc_obstructed`, supracardiac type I via the innominate vein); the pulmonary-venous rewire is JSON-only (`PV_LA.comp_to: "VUB"`), with two new models for the channel and the oedema. See [TapvcReference](./TapvcReference.md).
 - **Tricuspid atresia** (A4) — ✅ **built** (`tricuspid_atresia`).
-- **PA + VSD** (A2) — ✅ **built** (`pa_vsd`, without MAPCAs).
+- **PA + VSD** (A2) — ✅ **rebuilt 2026-12-23 with MAPCAs** (`pavsd_mapca_duct`, `pavsd_mapca`), one new component model ([`Mapca`](./Mapca.md)). See [PavsdReference](./PavsdReference.md).
 
 **Tier 3 — needs an engine extension or accepts an approximation:**
 - **Tetralogy of Fallot** (A5) — ✅ **built** (`tof_pink`, `tof`, `tof_severe`, `tof_pa`); override via `RV_AA`, no engine change.
@@ -20637,6 +20867,7 @@ export { MaternalPlacenta } from "./component_models/MaternalPlacenta";
 export { Shunts } from "./component_models/Shunts";
 export { Pda } from "./component_models/Pda";
 export { Coarctation } from "./component_models/Coarctation";
+export { Mapca } from "./component_models/Mapca";
 export { PulmonaryVenousConnection } from "./component_models/PulmonaryVenousConnection";
 
 export { Heart } from "./component_models/Heart";
@@ -21737,6 +21968,8 @@ Available scenarios are listed in `public/model_definitions/index.json`.
   "iaa",
   "paivs",
   "paivs_small_rv",
+  "pavsd_mapca",
+  "pavsd_mapca_duct",
   "tapvc",
   "tapvc_cardiac",
   "tapvc_infracardiac",
