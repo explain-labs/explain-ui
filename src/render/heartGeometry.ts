@@ -13,10 +13,11 @@ export const BOX = { x: 100, y: 40, w: 870, h: 1030 };
 /** How the heart is built. tof: the aorta overrides a subaortic VSD and the RV outflow is narrow.
  *  hlhs: mitral and aortic atresia, a small cavity in a thick LV and a narrow ascending aorta.
  *  tapvc: the pulmonary veins never reach the left atrium — they meet in a confluence behind it and
- *  drain somewhere on the systemic venous side. WHERE is the Darling type, and `pvcCardiac` carries it:
- *  false is the supracardiac route, up a vertical vein and across the innominate vein into the superior
- *  caval vein; true is the cardiac one, a short coronary sinus along the atrioventricular groove into
- *  the right atrium. */
+ *  drain somewhere on the systemic venous side. WHERE is the Darling type, and `pvcCardiac` /
+ *  `pvcInfra` carry it: neither is the supracardiac route, up a vertical vein and across the innominate
+ *  vein into the superior caval vein; `pvcCardiac` is a short coronary sinus along the atrioventricular
+ *  groove into the right atrium; `pvcInfra` is a descending vein down behind the heart, through the
+ *  diaphragm, into the inferior caval vein. */
 export type Anatomy = "normal" | "tof" | "hlhs" | "tapvc";
 /** Obstruction of the aortic arch, which is a property of the great vessels rather than of the chambers,
  *  so it is tracked beside `Anatomy` and not inside it. coarctation: a shelf of ductal tissue narrows the
@@ -47,6 +48,7 @@ export interface HeartShape {
   pvc: number; // tapvc: the anomalous channel's own lumen / annulus diameter
   pvcLumen: number; // tapvc: its narrowest point, where it crosses the left pulmonary artery
   pvcCardiac: boolean; // tapvc: cardiac type (into the right atrium) rather than supracardiac
+  pvcInfra: boolean; // tapvc: infracardiac type (down, below the diaphragm) rather than supracardiac
 }
 /** Design px of a width of one mitral annulus; keeps vessels, duct and defects in proportion. */
 export const PX_PER_ANNULUS = 122;
@@ -57,7 +59,7 @@ export const REF: HeartShape = {
   lv: 1.7, rv: 1.88, la: 1.5, ra: 1.42, ao: 1.55, pa: 1.55,
   septum: 0, mitral: 0, tricuspid: 0, aortic: 0, pulmonary: 0,
   ductAo: 0, ductPa: 0, fo: 0, vsd: 0, anatomy: "normal", rvot: 0.73, arch: "normal", isthmus: 0,
-  pvc: 0, pvcLumen: 0, pvcCardiac: false,
+  pvc: 0, pvcLumen: 0, pvcCardiac: false, pvcInfra: false,
 };
 
 /** Dimensionless size of a volume (L) in a heart with this mitral annulus (mm). */
@@ -233,6 +235,7 @@ export interface HeartOutline {
   // and the atrium covers its middle — which is what the lesion looks like on a cut-away, and what the
   // Basel figure shows with a dotted hidden contour.
   pvcCardiac: boolean; // tapvc: which Darling type, so the renderer knows what the channel empties into
+  pvcInfra: boolean;
   confluence: Tube | null;
   // The vertical vein and the innominate vein are ONE tube, not two butted together: drawn as separate
   // vessels each gets a wall all round and the corner between them reads as plumbing. Its far end runs
@@ -344,6 +347,7 @@ export function outline(s: HeartShape): HeartOutline {
   const hlhs = s.anatomy === "hlhs";
   const tapvc = s.anatomy === "tapvc";
   const cardiac = tapvc && s.pvcCardiac;
+  const infra = tapvc && !cardiac && s.pvcInfra;
   // holes, duct and outflow tract at their live size; the smallest stay just visible
   const px = (d: number, max: number) => (d > 0 ? clamp(d * PX_PER_ANNULUS, 5, max) : 0);
   const gl = stretch(s.lv, REF.lv);
@@ -554,8 +558,11 @@ export function outline(s: HeartShape): HeartOutline {
   // that vice is what pinches it, so a narrowing on the crossing itself is hidden by the very artery
   // that causes it. Cardiac: nowhere in particular, because this type does not obstruct (0 of 13 in
   // Xiang 2022); the anchor is the middle of the sinus, for the case where someone narrows it live.
-  const PVC_CROSS = cardiac ? pt(438, 576) : pt(912, 319);
-  const PVC_BACK = cardiac ? 0 : 74;
+  // Infracardiac: at the oesophageal hiatus, where the vein passes through the diaphragm - Rudolph's
+  // usual site for this type when the vein itself narrows, rather than the liver beyond it. In these
+  // scenarios the vein is wide and the liver is the obstruction, so this is only for a live narrowing.
+  const PVC_CROSS = cardiac ? pt(438, 576) : infra ? pt(384, 830) : pt(912, 319);
+  const PVC_BACK = cardiac || infra ? 0 : 74;
   // The four veins CONVERGE on the two ends of the confluence instead of running in level with it: a
   // confluence at the height of the veins reads as one long pipe laid across the picture, which is what
   // the first attempt drew. Coming in steeply from above and below makes them meet something.
@@ -604,9 +611,21 @@ export function outline(s: HeartShape): HeartOutline {
         // right atrium, drawn later, so the atrium closes over it exactly as the cava does for the
         // supracardiac route. Twelve millimetres against forty: that length, not the lumen, is why
         // this type does not obstruct.
+        //
+        // The INFRACARDIAC type goes the other way again, after chd-diagrams.com figure 030_5 ("TAPVC;
+        // infradiaphragmatic type"): one descending vein off the confluence, straight down behind the
+        // right atrium and the right ventricle, out below the heart beside the inferior caval vein, and
+        // into it from the side - a little higher than the figure, so the caval label stays clear of the
+        // junction. The figure ends it there, in the cava, with the colours blending - it
+        // shows no liver - and so does this: the portal vein, the liver and the ductus venosus are
+        // the circulation diagram's to show, not the heart's. Being longest, this route is the one
+        // that obstructs most (7 of 8 in Xiang 2022), but in the model the vein is wide and what
+        // obstructs is the liver beyond the frame.
         vein: cardiac
           ? tube([pvcLeft, pt(468, 540), pt(448, 578), pt(410, 596), pt(372, 586)], wPvc * 0.86)
-          : tube(
+          : infra
+            ? tube([pvcLeft, pt(424, 560), pt(404, 680), pt(390, 790), pt(378, 860), pt(358, 908), pt(318, 932), pt(270, 940)], wPvc * 0.86)
+            : tube(
               [
                 pt(856, 486), pt(896, 456), pt(912, 408), pt(916, 340), pt(910, 262),
                 pt(892, 200), pt(840, 166), pt(720, 150), pt(540, 148), pt(400, 156),
@@ -678,6 +697,7 @@ export function outline(s: HeartShape): HeartOutline {
       tube([pt(955, 505), pt(880, 510), pt(760, 520)], 40),
     ],
     pvcCardiac: cardiac,
+    pvcInfra: infra,
     confluence: pvc?.confluence ?? null,
     anomalousVein: pvc?.vein ?? null,
     pvStenosis: pvc?.waist ?? null,

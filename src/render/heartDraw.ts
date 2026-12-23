@@ -303,6 +303,7 @@ const LABEL_AT_TAPVC_CARDIAC: Partial<Record<keyof Labels, Pt>> = {
   pv: { x: 906, y: 452 },
 };
 function labels(ctx: CanvasRenderingContext2D, t: HeartText, k: number, tapvc: boolean, cardiac: boolean) {
+  // (the infracardiac type passes `cardiac` too: like it, it has nothing at the top of the picture)
   const size = Math.max(23, 12 / k); // at least 12 px on the screen
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -569,7 +570,8 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   // through an ostium in its wall, which is drawn first so the blend sits in its mouth
   // the cardiac route's mouth, inside the opened right atrium, seen face on
   if (o.pvcOstium) ostium(ctx, o.pvcOstium, tint.pv, tint.ra);
-  if (o.anomalousVein && !o.pvcCardiac) confluxion(ctx, o.anomalousVein, tint.pv, tint.svc);
+  // the infracardiac route ends in the INFERIOR cava, so its blend fades into that vein's colour
+  if (o.anomalousVein && !o.pvcCardiac) confluxion(ctx, o.anomalousVein, tint.pv, o.pvcInfra ? tint.ivc : tint.svc);
   flow("svc", "ivc");
   // last, so they trace over whatever covered them. The cardiac route is traced too: all of it runs
   // behind the left atrium and then inside the right one, so without the dashes there is nothing to
@@ -640,6 +642,6 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     const margin = (w / k - BOX.w) / 2;
     marks(ctx, highlight, o, k, BOX.x - margin, BOX.x + BOX.w + margin);
   }
-  if (text) labels(ctx, text, k, !!o.confluence, o.pvcCardiac);
+  if (text) labels(ctx, text, k, !!o.confluence, o.pvcCardiac || o.pvcInfra);
   ctx.restore();
 }

@@ -57,6 +57,7 @@ export function shapeOf(read: Read, annulusMm: number, shunts: Shunts, build: Bu
     anatomy: build.anatomy,
     arch: build.arch,
     pvcCardiac: build.pvcCardiac,
+    pvcInfra: build.pvcInfra,
     rvot: build.pulmonaryAtresia ? 0 : shunts.rvot,
     lv: size("LV"),
     rv: size("RV"),
@@ -92,6 +93,7 @@ export interface Build {
   pulmonaryAtresia: boolean;
   arch: Arch;
   pvcCardiac: boolean; // tapvc: drains into the right atrium (Darling type II) rather than a systemic vein
+  pvcInfra: boolean; // tapvc: drains DOWN, below the diaphragm (Darling type III), into the portal vein or the IVC
 }
 export function buildOf(models: any): Build {
   const open = (m: string) => !!models?.[m]?.is_enabled && !models[m].no_flow;
@@ -113,7 +115,8 @@ export function buildOf(models: any): Build {
   const arch: Arch = models?.AAR_AD?.no_flow === true ? "interrupted" : models?.Coarctation?.is_enabled ? "coarctation" : "normal";
   // Which Darling type, from the channel's declared outlet. A connection that empties into the right
   // atrium is the cardiac type (through the coronary sinus, or straight into the atrium); anything
-  // else is a systemic vein and so the supracardiac route. The outlet is read as a NAME rather than
+  // that empties below the diaphragm - the portal vein, or the inferior cava itself - is the
+  // infracardiac type; anything else is a systemic vein above the heart and so the supracardiac route. The outlet is read as a NAME rather than
   // from the resistor's comp_to, which is an object reference by the time the model is running and
   // does not survive the trip to this side.
   const outlet = String(models?.Tapvc?.outlet ?? "");
@@ -122,6 +125,7 @@ export function buildOf(models: any): Build {
     pulmonaryAtresia: anatomy === "tof" && !open("RV_PA"),
     arch,
     pvcCardiac: anatomy === "tapvc" && ["RAIVCI", "RASVC", "RA"].includes(outlet),
+    pvcInfra: anatomy === "tapvc" && ["PORTAL", "IVCI", "IVC"].includes(outlet),
   };
 }
 
