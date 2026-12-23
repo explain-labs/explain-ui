@@ -943,6 +943,13 @@ export class DiagramRenderer implements RendererAdapter {
       });
     // candidates in order of preference; the first that clears the group wins
     const longDelta = delta > 0 ? delta - 2 * Math.PI : delta + 2 * Math.PI;
+    // both ends on (or inside) the ring, e.g. the PA-VSD collaterals from the descending aorta to the
+    // lungs: the device's own radius IS the ring, so the route takes the bypass track outside it
+    if (rDev <= this.ringR * 1.05) {
+      const pts = [dev.x, dev.y, ...arcPts(rBypass, delta), ring.x, ring.y];
+      const rounded = roundCorners(pts, numberOr(Number(layout.path.corner), OUTER_CORNER_DEFAULT) * this.ringR);
+      return fromIsRing ? reversePts(rounded) : rounded;
+    }
     const candidates = [arcPts(rDev, delta), arcPts(rBypass, delta), arcPts(rDev, longDelta)];
     const arc = candidates.find((c) => !hits(c)) ?? candidates[0];
     // device → track → (arc) → track → ring node; reversed if the ring is `from`.
