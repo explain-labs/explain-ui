@@ -124,7 +124,7 @@ Canvas 2D, painted on `requestAnimationFrame` only when something changed; nothi
 | `heartDraw.ts` | Paints those outlines, the streaks and the labels |
 | `heartStreams.ts` | The blood streams: which flow moves which streak, along which line |
 | `heartTint.ts` | Reading by path; O2 content to colour |
-| `heartSignals.ts` | Watch lists, shape from the live values, `buildOf` (normal, Fallot or HLHS), `heartViewSupport` |
+| `heartSignals.ts` | Watch lists, shape from the live values, `buildOf` (normal, Fallot, HLHS, TAPVC or PA-IVS), `heartViewSupport` |
 | `heartMarks.ts` | Lesson pointers: diagram component name to a ring around the part and a place for its caption in the margin |
 | `heartNames.ts` | Dutch for the texts of the heart view |
 | `heartReadouts.ts` | Labels, flow list, `BeatMeter` (whole-beat averages), phase of the pumping ventricle from its valves |
@@ -133,7 +133,8 @@ Canvas 2D, painted on `requestAnimationFrame` only when something changed; nothi
   from a 24 week fetus to an adult, so one drawing fits all, and a dilated heart still looks dilated.
 - **Valves.** `zeta` blends each leaflet between a shut and an open shape at constant length. Simplified: each
   papillary muscle holds one leaflet. Proportions are drawn by eye, not measured.
-- **Anatomy.** `HeartShape.anatomy` is `normal`, `tof` or `hlhs`. `outline` then adds `override` and `paTrunk` (tof) or
+- **Anatomy.** `HeartShape.anatomy` is `normal`, `tof`, `hlhs`, `tapvc` or `paivs` (a `paTrunk` with
+  `valvePlate`, thin branches, a thick RV and a tricuspid ring scaled by `tv`). `outline` then adds `override` and `paTrunk` (tof) or
   `aortaRoot` (hlhs), and `atresia` marks the valves that never formed. In tof only the pulmonary valve and trunk
   narrow; the branches follow the PA volume.
 - **HLHS shapes** (`hlhsShapes`). The RV makes the lower border and the apex and moves with its volume. The LV is a

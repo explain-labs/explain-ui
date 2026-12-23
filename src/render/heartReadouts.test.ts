@@ -54,6 +54,20 @@ describe("heart read-outs", () => {
     expect(flowList(read, m, 4, "hlhs")[0].label).toBe("RV output");
     expect(labelsOf(() => NaN, { lv: 5, rv: 5 }, "hlhs").lv).toBeUndefined();
   });
+  it("shows the blind RV of pulmonary atresia by what it regurgitates, not by an output", () => {
+    const m = new BeatMeter();
+    const tri = STREAMS.findIndex((s) => s.id === "tricuspid");
+    // 0.5 s beats: 1.2 L/min into the RV for 0.3 s, then the same volume back for 0.2 s (net zero)
+    for (let i = 0; i < 301; i++) {
+      const v = STREAMS.map(() => 0);
+      v[tri] = ((i % 100 < 60 ? 1.2 : -1.8) / 60) * 0.005;
+      m.add(0.005, i % 100, 60, 60, v);
+    }
+    const items = flowList(from({ "Monitor.flows.lvo": 1.1 }), m, 3.5, "paivs");
+    expect(items.map((i) => i.label).slice(0, 2)).toEqual(["LV output", "Tricuspid regurgitation"]);
+    expect(items[1].value).toBe("206 mL/kg/min"); // 1.8 L/min for 0.2 of every 0.5 s = 0.72 L/min
+    expect(items.some((i) => i.label === "RV output")).toBe(false);
+  });
   it("takes a stale saturation from the O2 content", () => {
     const hb = Object.fromEntries(["AA", "LV"].map((k) => [`${k}.solutes.hemoglobin`, 10]));
     expect(so2Of("lv", from({ ...hb, "AA.so2": 97, "AA.to2": 9.6, "LV.to2": 9.6, "LV.so2": 12 }))).toBeCloseTo(97);

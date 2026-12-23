@@ -136,10 +136,16 @@ export function flowList(read: Read, meter: BeatMeter | null, weightKg: number, 
           { label: "RV to aorta", value: beat("rvao") },
           { label: "RV to PA", value: beat("rvot") },
         ]
-      : [
-          ...(anatomy === "hlhs" ? [] : [{ label: "LV output", value: `${num(read(LVO))} ${unit}` }]),
-          { label: "RV output", value: `${num(read(RVO))} ${unit}` },
-        ];
+      : anatomy === "paivs"
+        ? // the blind RV ejects nothing forward: all it moves goes back through the tricuspid valve
+          [
+            { label: "LV output", value: `${num(read(LVO))} ${unit}` },
+            { label: "Tricuspid regurgitation", value: `${num((meter?.flow("tricuspid")?.back ?? NaN) * 60)} ${unit}` },
+          ]
+        : [
+            ...(anatomy === "hlhs" ? [] : [{ label: "LV output", value: `${num(read(LVO))} ${unit}` }]),
+            { label: "RV output", value: `${num(read(RVO))} ${unit}` },
+          ];
   const outputs = items.length;
   const open: [string, StreamId, boolean][] = [
     ["Duct", "duct", read("Pda.diameter_ao") > 0 && read("Pda.diameter_pa") > 0],

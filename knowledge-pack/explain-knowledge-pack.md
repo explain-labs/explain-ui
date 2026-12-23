@@ -10229,6 +10229,7 @@ A scenario file is a single JSON document that describes one complete patient/ex
 > | `term_neonate_1h`, `_12h`, `_24h` | the transition: 1, 12 and 24 h after birth | `_make_term_transition.mjs --age` | [TermTransitionReference](./TermTransitionReference.md) |
 > | `tof_pink`, `tof`, `tof_severe`, `tof_pa` | tetralogy of Fallot at 72 h, four grades | `_make_tof.mjs` | [TofReference](./TofReference.md) |
 > | `hlhs` | hypoplastic left heart syndrome, 48 h, on PGE1 | `_make_hlhs.mjs` | [HlhsReference](./HlhsReference.md) |
+> | `paivs`, `paivs_small_rv` | pulmonary atresia, intact ventricular septum, 72 h, on PGE1: tripartite RV / small RV | `_make_paivs.mjs` | [PaivsReference](./PaivsReference.md) |
 > | `adult_female` | healthy woman, 26 y, 60 kg, 1.65 m | `_make_adult_female.mjs` | [AdultFemaleReference](./AdultFemaleReference.md) |
 > | `adult_male` | healthy man, 26 y, 78 kg, 1.80 m | `_make_adult_female.mjs --subject male` | [AdultMaleReference](./AdultMaleReference.md) |
 > | `adult_female_pregnant_24wk`, `_30wk`, `_36wk` | `adult_female` pregnant at 24, 30 and 36 weeks | `_make_adult_female_pregnant.mjs --ga` | [PregnancyReference](./PregnancyReference.md) |
@@ -11302,6 +11303,76 @@ Shipped settings, for example:
 - **Only the kinetic term.** `jet_velocity` uses the Bernoulli coefficient and the flow, not the total pressure drop, so the viscous loss along a long duct isn't attributed to the jet. Through an open, non-restrictive duct the jet velocity is low even when the total gradient isn't zero.
 - **Semi-implicit use.** Both callers fold B into the linear resistance using last step's flow (`B·|Q_prev|`), because the old turbulent `r_k` term of `Resistor` was unstable. `Resistor` now solves `r_k` exactly each step, so passing B as `r_k` is an option, to be reviewed with Pda and Shunts.
 - **Cd is a model constant**, not computed from the orifice geometry. term_neonate_72h uses 0.9.
+
+````
+
+### FILE: explain-engine/docs/PaivsReference.md
+
+````markdown
+# PA-IVS reference (paivs, paivs_small_rv, 72 h, PGE1)
+
+Two term neonates (3.545 kg, 72 h) with **pulmonary atresia and an intact ventricular septum**, the duct held open on PGE1, before right-ventricular decompression. Both are generated from `term_neonate_72h` by `scripts/_make_paivs.mjs` (lever table in its header), given the interventricular septum with `scripts/_add_septum.mjs`, and validated against literature reference sets:
+
+```
+python3 scripts/reference/_build_paivs_reference.py .
+node scripts/probe_term_reference.mjs paivs          --ref scripts/reference/paivs.json
+node scripts/probe_term_reference.mjs paivs_small_rv --ref scripts/reference/paivs_small_rv.json
+```
+
+| Scenario | Type | Tricuspid valve | RV | TR | Basel figure |
+|---|---|---|---|---|---|
+| `paivs` | tripartite RV | TV/MV 0.95 (11.6 mm) | contractility ×1.5 | 10 % leak: large volume | `077_1` |
+| `paivs_small_rv` | small, hypertrophied RV (the RV-dependent-coronary type) | TV/MV 0.55 (6.7 mm) | cavity ×0.4, stiffness ×3, contractility ×2 | 3 % leak: small volume | `077_3` |
+
+Shared: pulmonary valve atretic (`RV_PA` disabled), no VSD, RV free wall as thick as the LV's (`HeartFunction.wall_frac_rv`), foramen 6 mm, duct 3.5 mm on PGE1, hypoxic ventilatory depression re-anchored to the resting PaO₂ (as in the ToF family).
+
+## The physiology
+
+The RV is a blind chamber: it fills from the right atrium in diastole and, with no outflow, empties **only backwards** through the tricuspid valve in systole. All systemic venous return crosses the foramen right-to-left and mixes in the left atrium, so the LV is the only pump and carries Qp + Qs; the lungs are fed only by the duct (aorta → PA). With complete mixing, SpO₂ is set by Qp:Qs alone (Rudolph ch 15).
+
+**Both RVs are suprasystemic** (user decision 2026-12-23). Rudolph writes that a large RV with free TR "does not usually exceed systemic" pressure, but the catheter data say otherwise: RV/LV 1.43–2.33 in tripartite RVs with severe TR (Lee 2009), RV/aorta 1.6 ± 0.4 (Giordano 2022). Rudolph's description fits the dilated, Ebstein-like variant. The two types therefore differ in **size and valve**, not in pressure ranking:
+
+- `paivs`: a large regurgitant volume (363 mL/kg/min) at a 4.6 m/s jet, RV/LV 1.38, septum about flat;
+- `paivs_small_rv`: little regurgitation (47 mL/kg/min) at a 5.5 m/s jet, RV/LV 1.90, septum pushed into the LV in systole (eccentricity index 1.85, a D-shaped LV).
+
+**The leak decides whether the RV can be suprasystemic at all.** A 30 % leak (a ~6 mm hole) emptied the RV so easily that its peak stayed at 38 mmHg at any contractility; a suprasystemic RV with severe TR needs a smaller orifice and a fast jet. The tricuspid annuli match Manhem 2025's *measured* diameters, not just its ratios (11.5–12.0 mm decompressed group, 6.7–7.5 mm not decompressed).
+
+**Duct size sets the saturation, not the pressure.** Duct 2 → 2.5 → 3 → 3.5 mm: SpO₂ ~60 → 70 → 75 → 77 (`paivs`), MAP ~45 throughout. 3.5 mm chosen (Rudolph's ~80 %).
+
+## Results (probe_term_reference, 180 s settle, 20 s window)
+
+25 ok, 3 documented limitations, 4 report-only rows, 0 off in each set.
+
+| Row | `paivs` | `paivs_small_rv` | Reference | Source |
+|---|---|---|---|---|
+| RV peak | 95 | 128 | 77–140 / 90–140 | Giordano 2022, Lee 2009 / Rudolph Fig 15.4 |
+| RV / LV peak | 1.38 | 1.90 | 1.3–1.5 / 1.5–2.0 | user decision on Lee, Giordano, Rudolph, Akagi |
+| TR volume, mL/kg/min | 363 | 47 | ≥ 150 / ≤ 100 | rule (Rudolph) |
+| TR jet, m/s | 4.59 | 5.51 | 3.9–5.3 / 4.6–5.9 | derived from Giordano's echo RVSP / Rudolph's RV |
+| TV / MV | 0.95 | 0.55 | 0.78–1.09 / 0.41–0.82 | Manhem 2025 |
+| SpO₂, % | 76.9 | 78.8 | 70–90 | Rudolph, Giordano |
+| Systemic venous so₂, % | 50.1 | 47.9 | 45–60 | Rudolph Fig 15.4 |
+| Qp:Qs | 1.57 | 1.75 | 1.2–2.2 | derived (complete mixing, Fig 15.4) |
+| Qs, mL/kg/min | 125 | 116 | 108–284 | term LVO (borrowed) |
+| RA / LA mean, mmHg | 8.4 / 7.1 | 6.9 / 5.8 | 4–10 / 3–8 | Rudolph Fig 15.4 |
+| Lactate, pH | 2.5, 7.42 | 2.3, 7.43 | term (borrowed) | |
+| SpO₂ after duct closure | 2 % | 1 % | ≤ 40 (collapse) | rule |
+| **MAP** | 42.5 lim | 42.7 lim | 45–72 | term (borrowed) |
+| **PaO₂** | 29.5 lim | 30.6 lim | 35–40 | Rudolph |
+| **LVEF** | 77 lim | 78 lim | 60 ± 9 | Gentles 1993 |
+
+## Limitations
+
+- **MAP 42–43.** The 3.5 mm duct drains the aorta in diastole (diastolic ~31 mmHg), as in `tof_pa` (46.7). The floor is borrowed from the healthy term baby; no measured PA-IVS neonatal pressure was found, so systemic resistance was not raised to meet it.
+- **PaO₂ ~30 against Rudolph's 35–40.** His SaO₂ ~80 % and PaO₂ 35–40 fit together only on an adult dissociation curve. At 72 h, with mostly fetal haemoglobin, the model's SpO₂ of 77–79 % gives ~30 mmHg. The saturation is matched; the PaO₂ follows from it.
+- **LVEF 77 %.** The volume-loaded LV carries Qp + Qs (~320 mL/kg/min, ~1.6× the term output). Gentles 1993 spans 2 d – 33 mo, mostly beyond the duct-dependent neonatal state.
+- **No coronary sinusoids.** The engine has no coronary vessel network, so the RV-dependent coronary circulation of the small-RV type (~9 % severe, Hanley 1993; TV z ≤ −2.5 predicts it, Satou 2000) is described, not modelled. Decompressing that RV would be lethal in reality and harmless in the model.
+- **Gaps with no PA-IVS-specific neonatal data:** heart rate, blood pressure, lactate, TR volume, foramen and duct diameters on PGE1, LV output. Graded C (borrowed or rule).
+- **Read-outs:** `Monitor.svo2` reads the PA, which carries aortic blood here; the systemic venous saturation is the blood crossing the foramen. The tricuspid halves' own `velocity` read-out is blank while the leaflets are shut, so the TR jet is backward flow ÷ open area.
+
+## Sources
+
+Rudolph AM, *Congenital Diseases of the Heart*, 3rd ed., 2009, ch 15 (Fig 15.4). Lee 2009 [10.3349/ymj.2009.50.2.245](https://doi.org/10.3349/ymj.2009.50.2.245). Giordano 2022 [10.1111/echo.15358](https://doi.org/10.1111/echo.15358). Manhem 2025 [10.1007/s00246-024-03566-x](https://doi.org/10.1007/s00246-024-03566-x). Satou 2000 [10.1016/s0002-9149(00)00763-3](https://doi.org/10.1016/s0002-9149(00)00763-3). Akagi 1993 [10.1016/0002-9149(93)90356-h](https://doi.org/10.1016/0002-9149(93)90356-h). Gentles 1993 (PMID 8222152). Matter 2013 [10.1007/s00246-012-0608-x](https://doi.org/10.1007/s00246-012-0608-x). Hanley 1993 (PMID 8445920).
 
 ````
 
@@ -12680,6 +12751,7 @@ Not tied to a single class — physiology/clinical background and scenario-build
 | [Fetus30wkReference](./Fetus30wkReference.md) | Reference values for a healthy fetus in utero at 30+0 weeks (1.35 kg), on the 24-week route: Siggaard-Andersen's week-30 cordocentesis gases, Kiserud's placental share before 32 weeks, the maternal pool from `adult_female_pregnant_30wk`; the matching JSON for validating `fetus_30wk`. |
 | [Fetus36wkReference](./Fetus36wkReference.md) | Reference values for a healthy fetus in utero at 36+0 weeks (2.7 kg), on the 24-week route: gases interpolated between Siggaard-Andersen's weeks 30 and 40, Kiserud's placental share after 32 weeks, the maternal pool from `adult_female_pregnant_36wk`; the matching JSON for validating `fetus_36wk`. |
 | [HlhsReference](./HlhsReference.md) | Textbook targets and the validated values for `hlhs`: stable 48 h HLHS (mitral + aortic atresia) on PGE1, generated by `scripts/_make_hlhs.mjs`. |
+| [PaivsReference](./PaivsReference.md) | Literature reference values for pulmonary atresia with intact ventricular septum at 72 h on PGE1, built on Rudolph ch 15, Lee 2009, Giordano 2022 and Manhem 2025: two patients (tripartite RV with severe TR, small RV with little TR), both suprasystemic, with the duct-closure test and the matching JSONs for validating `paivs` and `paivs_small_rv`. |
 | [TofReference](./TofReference.md) | Literature reference values for tetralogy of Fallot at 72 h in four grades (pink, moderate, severe on PGE1, pulmonary atresia), built on Rudolph ch 14, with the matching JSONs for validating `tof_pink`, `tof`, `tof_severe`, `tof_pa`. |
 | [CoarctationReference](./CoarctationReference.md) | Literature reference values for aortic arch obstruction at 72 h, built on Rudolph ch 12 and Hysko 2023: one patient at three duct states (wide on PGE1, restricted, closed), with the matching JSONs for validating `coarctation` and `iaa`. |
 | [TapvcReference](./TapvcReference.md) | Literature reference values for TAPVC at 72 h, built on Xiang 2022, Zhu 2023, Jinghao 2014 and Rudolph ch 13: five patients across three Darling types — supracardiac at two vertical-vein lumens (wide and obstructed), cardiac via the coronary sinus, and infracardiac to the portal vein with the ductus venosus open or closed — with the obstruction ladder, the liver-resistance ladder, the duct manoeuvre that makes PGE1 the wrong drug, and the matching JSONs for validating `tapvc`, `tapvc_obstructed`, `tapvc_cardiac`, `tapvc_infracardiac` and `tapvc_infracardiac_obstructed`. |
@@ -14889,7 +14961,7 @@ The `probe_*.mjs` scripts, grouped by what they verify:
 | **Ventricular interaction** | `probe_septum.mjs`, `probe_septum_gain.mjs`, `probe_septum_slinker.mjs` | The interventricular septum ([Septum](./Septum.md)): with/without comparison under a PVR rise (LVO, LV EDV, EF, eccentricity index, atrial shunt); right-to-left and left-to-right cross-talk gains in systole and diastole; direct vs series interaction under PA banding. |
 | **PDA / CDH** | `probe_pda.mjs`, `probe_pda_ramp.mjs`, `probe_cdh.mjs` | PDA Doppler envelope classification; ductal Doppler features over a slow opening ramp; congenital diaphragmatic hernia phenotypes. |
 | **Echo Doppler** | `probe_doppler.mjs` | Read-outs at every site of the [Doppler](./Doppler.md) probe next to published values; `--duct MM` holds the duct at a size |
-| **CHD family** | `probe_as.mjs`, `probe_coarc.mjs`, `probe_dtga.mjs`, `probe_hlhs.mjs`, `probe_paivs.mjs`, `probe_pavsd.mjs`, `probe_ps.mjs`, `probe_ta.mjs`, `probe_tapvc.mjs`, `probe_tof.mjs` | Duct/FO-dependent congenital heart disease scenarios (aortic stenosis, coarctation, d-TGA, HLHS, PA-IVS, PA-VSD, pulmonary stenosis, tricuspid atresia, TAPVC, tetralogy of Fallot). Three families are validated against literature reference sets with `probe_term_reference.mjs <key> --ref scripts/reference/<key>.json`, each adding its own lesion read-outs and its own duct manoeuvre: ToF (`tof_pink`, `tof`, `tof_severe`, `tof_pa`, with the duct-closure test), the arch obstructions (`coarctation`, `iaa`, with the three-state wide/restricted/closed pass) and TAPVC (`tapvc`, `tapvc_obstructed`, with a duct-**opening** pass — that lesion ships its duct closed and opening it must make the saturation worse). The matching `probe_*.mjs` remain quick looks. |
+| **CHD family** | `probe_as.mjs`, `probe_coarc.mjs`, `probe_dtga.mjs`, `probe_hlhs.mjs`, `probe_paivs.mjs`, `probe_pavsd.mjs`, `probe_ps.mjs`, `probe_ta.mjs`, `probe_tapvc.mjs`, `probe_tof.mjs` | Duct/FO-dependent congenital heart disease scenarios (aortic stenosis, coarctation, d-TGA, HLHS, PA-IVS, PA-VSD, pulmonary stenosis, tricuspid atresia, TAPVC, tetralogy of Fallot). Four families are validated against literature reference sets with `probe_term_reference.mjs <key> --ref scripts/reference/<key>.json`, each adding its own lesion read-outs and its own duct manoeuvre: ToF (`tof_pink`, `tof`, `tof_severe`, `tof_pa`, with the duct-closure test), the arch obstructions (`coarctation`, `iaa`, with the three-state wide/restricted/closed pass) TAPVC (`tapvc`, `tapvc_obstructed`, with a duct-**opening** pass — that lesion ships its duct closed and opening it must make the saturation worse) and PA-IVS (`paivs`, `paivs_small_rv`, with the duct-closure test). The matching `probe_*.mjs` remain quick looks. |
 
 > Every probe defaults to `term_neonate_72h`. `probe_pge1` (it needs a duct-dependent lesion) has no shipped scenario to run on. `probe_tune` takes the scenario first: `probe_tune.mjs term_neonate_72h --map 50 --co x0.8`. Check the script's `Usage:` header.
 
@@ -18193,7 +18265,13 @@ In these lesions the right-heart outflow to the lungs is obstructed or absent, s
 
 - **A1 — Pulmonary atresia with intact ventricular septum (PA-IVS).** *Also FO-dependent.* The RV outflow is blind; lungs are fed only by the PDA, and all systemic venous return must cross the foramen ovale right→left to reach the left heart. RV and tricuspid valve are hypoplastic; ~10% have an RV-dependent coronary circulation, the key risk modifier (Chikkabyrappa 2018 [#9]; Jaggers AATS consensus 2025 [#10]).
   *Engine:* `RV_PA.no_flow = true`; `Pda.diameter_relative > 0`; `Shunts.diameter_fo > 0` (R→L); RV hypoplasia via `Heart.components.RV` `el_min`↑ / `u_vol`. **Fully buildable.**
-  **✅ BUILT** as `pa_ivs` (validator `probe_paivs.mjs`). Calibrated: **zero antegrade flow** (atretic `RV_PA`), the **duct is the sole pulmonary supply** (≈ 590 mL/min, aorta→PA L→R), a **suprasystemic hypertensive blind RV** (peak ≈ 70 mmHg) that decompresses only through a restrictive **tricuspid-regurgitation jet** (≈ 500 mL/min — its single outlet), and an **obligate R→L FO** (≈ 500 mL/min = the whole systemic venous return) feeding the LV-only output → cyanosis (SpO₂ ≈ 74%, pO₂ ≈ 32 mmHg), MAP preserved at 50. Levers: `RV_PA.no_flow` (atresia, not stenosis — contrast `critical_ps`), `diameter_vsd: 0` (intact septum), RV hypoplasia (`el_min: 2500`, `u_vol: 0.002`), **tricuspid regurgitation** (`RAIVCI_RV`/`RASVC_RV` `no_back_flow: false`, `r_back: 5000` — a restrictive r_back lets the blind RV pressurize to suprasystemic levels yet stay volume-stable; free TR leaves it flaccid at ~12 mmHg, no TR traps volume), `diameter_fo: 6` (baseline `fo_lr_factor` — R→L easy), `Pda.diameter_relative: 1.0`. Left heart structurally normal → no engine change. RV-dependent coronary circulation (sinusoids, ~10% of cases) not modeled.
+  **✅ BUILT** (rebuilt 2026-12-23 on the current engine) as `paivs` (tripartite RV, severe TR, RV/LV 1.38, TR 363 mL/kg/min, SpO₂ 77 %) and `paivs_small_rv` (small hypertrophied RV, TV/MV 0.55, RV/LV 1.90, TR 47 mL/kg/min, septum into the LV, SpO₂ 79 %), both 72 h on PGE1 with a 3.5 mm duct, generated by `scripts/_make_paivs.mjs` and validated against literature reference sets: see [PaivsReference](./PaivsReference.md). Both RVs are suprasystemic (catheter data); the tricuspid regurgitant leak, not the contractility, decides whether a blind RV can be. RV-dependent coronary circulation (sinusoids) still not modelled.
+
+  <details><summary>Archived: the 2026-06 build on the old engine (superseded)</summary>
+
+  Built as `pa_ivs` (validator `probe_paivs.mjs`). Calibrated: **zero antegrade flow** (atretic `RV_PA`), the **duct is the sole pulmonary supply** (≈ 590 mL/min, aorta→PA L→R), a **suprasystemic hypertensive blind RV** (peak ≈ 70 mmHg) that decompresses only through a restrictive **tricuspid-regurgitation jet** (≈ 500 mL/min — its single outlet), and an **obligate R→L FO** (≈ 500 mL/min = the whole systemic venous return) feeding the LV-only output → cyanosis (SpO₂ ≈ 74%, pO₂ ≈ 32 mmHg), MAP preserved at 50. Levers: `RV_PA.no_flow` (atresia, not stenosis — contrast `critical_ps`), `diameter_vsd: 0` (intact septum), RV hypoplasia (`el_min: 2500`, `u_vol: 0.002`), **tricuspid regurgitation** (`RAIVCI_RV`/`RASVC_RV` `no_back_flow: false`, `r_back: 5000` — a restrictive r_back lets the blind RV pressurize to suprasystemic levels yet stay volume-stable; free TR leaves it flaccid at ~12 mmHg, no TR traps volume), `diameter_fo: 6` (baseline `fo_lr_factor` — R→L easy), `Pda.diameter_relative: 1.0`. Left heart structurally normal → no engine change. RV-dependent coronary circulation (sinusoids, ~10% of cases) not modeled.
+
+  </details>
 
 - **A2 — Pulmonary atresia with VSD.** Lungs fed by the PDA and/or major aortopulmonary collateral arteries (MAPCAs). With a VSD the RV decompresses into the LV/aorta (Soquet 2019 [#11]; Presnell 2015 [#12]).
   *Engine:* `RV_PA.no_flow = true`; `Shunts.diameter_vsd > 0`; `Pda` open. **Buildable without MAPCAs** — collateral vessels are not modelable (see [limitations](#3-engine-lever-summary--limitations)).
@@ -21657,6 +21735,8 @@ Available scenarios are listed in `public/model_definitions/index.json`.
   "fetus_36wk",
   "hlhs",
   "iaa",
+  "paivs",
+  "paivs_small_rv",
   "tapvc",
   "tapvc_cardiac",
   "tapvc_infracardiac",

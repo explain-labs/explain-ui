@@ -45,6 +45,28 @@ describe("heart geometry", () => {
       expect(((q.x - p.x) * flow.x + (q.y - p.y) * flow.y) / Math.hypot(q.x - p.x, q.y - p.y)).toBeCloseTo(1, 3);
     }
   });
+  it("draws pulmonary atresia with an intact septum as a blind, thick RV under a thin trunk", () => {
+    const normal = outline(REF);
+    const o = outline({ ...REF, anatomy: "paivs", vsd: 0 });
+    expect(o.atresia.pulmonary).toBe(true);
+    expect(o.valvePlate).toBe(true);
+    expect(o.vsd).toBeNull();
+    expect(o.override).toBeNull();
+    expect(o.rvWall).toBeGreaterThan(normal.rvWall);
+    expect(o.paTrunk).not.toBeNull();
+    expect(o.paTrunk!.width).toBeLessThan(o.paTrunk!.width2); // hypoplastic at the valve plate, wider at the branches
+    expect(o.paMain.width).toBeLessThan(normal.paMain.width); // thin branches
+    // the RV outflow still reaches the (shut) pulmonary ring: membranous atresia, not a muscular one
+    const ring = o.valves.pulmonary;
+    expect(Math.hypot(ring.a.x - ring.b.x, ring.a.y - ring.b.y)).toBeLessThan(40);
+    // a small tricuspid valve (the small-RV type, TV/MV 0.55) draws a small ring; a normal one is never enlarged
+    const width = (tv: number) => { const t = outline({ ...REF, anatomy: "paivs", tv }).valves.tricuspid; return Math.hypot(t.a.x - t.b.x, t.a.y - t.b.y); };
+    expect(width(0.55) / width(0.95)).toBeCloseTo(0.55 / 0.95, 2);
+    expect(width(1.23)).toBeCloseTo(width(0.95), 6);
+    expect(width(0)).toBeCloseTo(width(0.95), 6); // unknown: drawn normal
+    // tof_pa, by contrast, has no plate: its outflow is a muscular channel under the trunk
+    expect(outline({ ...REF, anatomy: "tof", rvot: 0, vsd: 0.4 }).valvePlate).toBe(false);
+  });
   it("moves the septum to the right ventricle for a positive deflection", () => {
     const x = (septum: number) => outline({ ...REF, septum }).septumMid.x;
     expect(x(0.5)).toBeLessThan(x(0)); // the RV is on the left of the picture

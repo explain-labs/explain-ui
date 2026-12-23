@@ -87,6 +87,12 @@ read-only and needs nothing from the engine beyond the existing streams.
   - *HLHS* (`LV_AA` and `RV_AA` both closed): atretic mitral and aortic valve, a thin ascending aorta that fills
     backwards with the coronary flow (`AA_COR`), and a small grey LV without numbers. The phases under the ECG
     follow the RV. The LV has a fixed size: the engine keeps a normal, stagnant volume in it.
+  - *Pulmonary atresia, intact septum* (`RV_PA` closed, no `RV_AA`, no VSD), after chd-diagrams.com 077_1 and
+    077_3: a thick-walled blind RV, the atretic valve as a plate across the end of a thin trunk, thin branches fed
+    through the duct. The tricuspid ring is drawn at the patient's annulus against the mitral (full at TV/MV
+    0.95, smaller below it), so the small-RV type has a small inflow; the purple left heart comes from the live
+    saturations. Unlike Basel we keep the foramen, the only way out of the right atrium. The flow list shows
+    LV output and the tricuspid regurgitation in place of an RV output.
 - **Lessons.** `lang` (`en` default, `nl`; the Dutch is in `heartNames.ts`) and `highlight` (parts to point at, with
   captions). The default slot lies over the picture (the lesson's legend).
 - **No heart view.** `heartViewSupport` returns the message for a model without four chambers.
