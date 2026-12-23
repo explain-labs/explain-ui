@@ -33,9 +33,9 @@ export const siteDef = (id: SiteId) => SITES.find((s) => s.id === id)!;
 export const ECG = "Heart.ecg_signal";
 export const velocityPath = (id: SiteId) => `Doppler.velocity.${id}`;
 
-// the pulsed-wave limit: the whole scale (both directions) can't exceed this, about a 6 MHz probe at
-// 4 cm depth: c * PRF / (2 f) with PRF = c / (2 * depth) = 1540 * 19250 / 12e6 m/s
-export const PW_MAX_SPAN = 250; // cm/s
+// the pulsed-wave limit: the whole scale (both directions) can't exceed this, about a 5 MHz neonatal
+// probe at 3 cm depth: c * PRF / (2 f) with PRF = c / (2 * depth) = 1540 * 25667 / 10e6 m/s
+export const PW_MAX_SPAN = 400; // cm/s
 export const CW_MAX_SPAN = 1000;
 export const MIN_SPAN = 30;
 

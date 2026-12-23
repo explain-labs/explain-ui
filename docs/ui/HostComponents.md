@@ -107,8 +107,8 @@ probe as a spectral trace. It is read-only: nothing on this screen changes the p
   inflow above the baseline, outflow below), usual mode and the results that fit. A dashed button is a
   site without flow in this patient. A new patient opens on
   the site the user chose, else the duct, else the first site with flow.
-- **PW / CW.** PW aliases: its whole scale is limited to 250 cm/s (`PW_MAX_SPAN`, about a 6 MHz probe
-  at 4 cm depth). CW doesn't alias. A site too fast for PW opens in CW.
+- **PW / CW.** PW aliases: its whole scale is limited to 400 cm/s (`PW_MAX_SPAN`, about a 5 MHz neonatal
+  probe at 3 cm depth). CW doesn't alias. A site too fast for PW opens in CW.
 - **Auto scale** fits the last beat and everything recorded (up to 10 s), as some sites vary with breathing.
 - **Freeze** holds the picture and its read-outs, in time order. Site, scale, gain and filter still
   work on a frozen picture, because the renderer keeps the recording of every site. Unfreezing starts a

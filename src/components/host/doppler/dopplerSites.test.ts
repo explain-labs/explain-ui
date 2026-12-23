@@ -14,7 +14,8 @@ describe("scale", () => {
   });
   it("can't exceed the pulsed-wave limit", () => {
     expect(fitScale(300, 0, true).span).toBe(PW_MAX_SPAN);
-    expect(fitsPw(2.9, 0)).toBe(false);
+    expect(fitsPw(3.7, 0)).toBe(false);
+    expect(fitsPw(2.9, 0)).toBe(true);
     expect(fitsPw(1.73, -0.34)).toBe(true);
   });
   it("draws aortic outflow below the baseline, and above it when inverted", () => {
