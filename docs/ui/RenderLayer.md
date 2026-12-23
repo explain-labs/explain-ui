@@ -124,7 +124,7 @@ Canvas 2D, painted on `requestAnimationFrame` only when something changed; nothi
 | `heartDraw.ts` | Paints those outlines, the streaks and the labels |
 | `heartStreams.ts` | The blood streams: which flow moves which streak, along which line |
 | `heartTint.ts` | Reading by path; O2 content to colour |
-| `heartSignals.ts` | Watch lists, shape from the live values, `buildOf` (normal, Fallot, HLHS, TAPVC or PA-IVS), `heartViewSupport` |
+| `heartSignals.ts` | Watch lists, shape from the live values, `buildOf` (normal, Fallot, HLHS, TAPVC or PA-IVS; `centralPa`), `heartViewSupport` |
 | `heartMarks.ts` | Lesson pointers: diagram component name to a ring around the part and a place for its caption in the margin |
 | `heartNames.ts` | Dutch for the texts of the heart view |
 | `heartReadouts.ts` | Labels, flow list, `BeatMeter` (whole-beat averages), phase of the pumping ventricle from its valves |
@@ -136,7 +136,9 @@ Canvas 2D, painted on `requestAnimationFrame` only when something changed; nothi
 - **Anatomy.** `HeartShape.anatomy` is `normal`, `tof`, `hlhs`, `tapvc` or `paivs` (a `paTrunk` with
   `valvePlate`, thin branches, a thick RV and a tricuspid ring scaled by `tv`). `outline` then adds `override` and `paTrunk` (tof) or
   `aortaRoot` (hlhs), and `atresia` marks the valves that never formed. In tof only the pulmonary valve and trunk
-  narrow; the branches follow the PA volume.
+  narrow; the branches follow the PA volume. Collaterals (`mapcaR` / `mapcaL`, two places per lung) are `wavy`
+  tubes in the descending aorta's layer, and `hiddenRuns` finds the stretches the atria, aorta and caval vein
+  cover, which are traced dashed; `centralPa` false drops the trunk and branches.
 - **HLHS shapes** (`hlhsShapes`). The RV makes the lower border and the apex and moves with its volume. The LV is a
   thick muscle (`lvMuscle`) with a small still cavity; its upper side is the floor of the LA, because the mitral valve
   never formed. The ascending aorta (`aortaRoot`) is a narrow tube with a blind end that flares into the arch. It is

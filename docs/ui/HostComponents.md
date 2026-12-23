@@ -93,6 +93,14 @@ read-only and needs nothing from the engine beyond the existing streams.
     0.95, smaller below it), so the small-RV type has a small inflow; the purple left heart comes from the live
     saturations. Unlike Basel we keep the foramen, the only way out of the right atrium. The flow list shows
     LV output and the tricuspid regurgitation in place of an RV output.
+  - *Pulmonary atresia, VSD and MAPCAs* (Fallot with `RV_PA` closed, plus `Mapca` collaterals), after
+    chd-diagrams.com 079 and 080_2: tortuous collaterals off the descending aorta, behind the heart, out to each
+    hilum, at their live lumen (an occluded one disappears). Where the atria, the aorta or the caval vein cover
+    them, their course is traced dashed. With collaterals the central branches are drawn thin; with `PAAL` and
+    `PAAR` switched off (collateral-only type) there is no trunk and no branches. The flow list adds the
+    collateral flow, and Qp:Qs counts it as pulmonary, not systemic. The collaterals are read by the names
+    `scripts/_make_pavsd.mjs` gives them (`MAPCA_R`/`MAPCA_L`, or `..1` lower and `..2` upper): one named
+    otherwise is simulated but not drawn, because the heart's watch list is fixed.
 - **Lessons.** `lang` (`en` default, `nl`; the Dutch is in `heartNames.ts`) and `highlight` (parts to point at, with
   captions). The default slot lies over the picture (the lesson's legend).
 - **No heart view.** `heartViewSupport` returns the message for a model without four chambers.

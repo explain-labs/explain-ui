@@ -7,8 +7,8 @@ describe("heart streams", () => {
   it("gives every stream a line, and a closed shunt none", () => {
     const all = streamLines(outline(open));
     for (const s of STREAMS) {
-      // rvao/coronary belong to tof and hlhs; the anomalous pulmonary venous route only to tapvc
-      if (["rvao", "coronary", "confluence", "anomalousVein"].includes(s.id)) expect(all[s.id], s.id).toBeUndefined();
+      // rvao/coronary belong to tof and hlhs; the anomalous pulmonary venous route only to tapvc, the collaterals to PA-VSD
+      if (["rvao", "coronary", "confluence", "anomalousVein"].includes(s.id) || s.id.startsWith("mapca")) expect(all[s.id], s.id).toBeUndefined();
       else expect(all[s.id]!.line.length, s.id).toBeGreaterThan(2);
     }
     const shut = streamLines(outline(REF));
@@ -24,6 +24,16 @@ describe("heart streams", () => {
     expect(tapvc.confluence && tapvc.anomalousVein).toBeTruthy();
     expect(tapvc.pvLeftUp && tapvc.pvRightLow).toBeTruthy();
     expect(pa.rvao && pa.paLeft).toBeTruthy();
+    // PA-VSD with collaterals: one line per collateral drawn, and none in the absent central arteries
+    const dual = streamLines(outline({ ...open, anatomy: "tof", rvot: 0, mapcaR: [0.14, 0], mapcaL: [0.14, 0] }));
+    expect(dual.mapcaR0 && dual.mapcaL0 && dual.paLeft && dual.paRight).toBeTruthy();
+    expect([dual.mapcaR1, dual.mapcaL1]).toEqual([undefined, undefined]);
+    const only = streamLines(outline({ ...open, anatomy: "tof", rvot: 0, ductAo: 0, ductPa: 0, mapcaR: [0.16, 0.16], mapcaL: [0.16, 0.16], centralPa: false }));
+    expect(only.mapcaR0 && only.mapcaR1 && only.mapcaL0 && only.mapcaL1).toBeTruthy();
+    expect([only.paLeft, only.paRight, only.duct]).toEqual([undefined, undefined, undefined]);
+    // they leave the descending aorta and run out to the hilum on the side of their lung (R = picture left)
+    expect(only.mapcaR0!.line.at(-1)!.x).toBeLessThan(200);
+    expect(only.mapcaL0!.line.at(-1)!.x).toBeGreaterThan(900);
     const hlhs = streamLines(outline({ ...open, anatomy: "hlhs", vsd: 0 }));
     expect([hlhs.mitral, hlhs.lvot, hlhs.ascending]).toEqual([undefined, undefined, undefined]);
     expect(hlhs.coronary!.line[0].y).toBeLessThan(hlhs.coronary!.line.at(-1)!.y); // down towards the valve
