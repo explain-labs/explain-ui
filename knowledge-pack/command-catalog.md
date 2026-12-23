@@ -24,7 +24,7 @@ Rules of thumb:
   compose with interventions and weight-scaling. E.g. stiffer LV → `LV.el_max_factor_ps` 1.3.
 - Only fields listed here are accepted; readonly measured-outputs and structural wiring are omitted.
 
-Snapshot: **49 model_types**, **551 settable params**, **53 functions**
+Snapshot: **50 model_types**, **557 settable params**, **53 functions**
 (+ 71 Guided commands, 7 diagram actions). Regenerate with `node scripts/build_command_catalog.mjs`.
 
 ---
@@ -593,6 +593,16 @@ _setProp_:
 - `threshold_frac` — anaerobic threshold (fraction of resting to2) (number, fraction of resting to2, range 0–1) _(advanced)_
 - `lact_per_o2_deficit` — lactate per O2 deficit (mmol/mmol) (number, mmol/mmol) _(advanced)_
 - `lact_clearance` — lactate clearance rate (1/s) (number, 1/s) _(advanced)_
+- `is_enabled` — enabled (boolean) _(all)_
+
+### Mapca
+
+_setProp_:
+- `diameter` — collateral lumen (mm), 0 = occluded (number, mm, range 0–6)
+- `stenosis_diameter` — stenosis lumen (mm), 0 = none (number, mm, range 0–6)
+- `length` — collateral length (mm) (number, mm, range 1–120) _(extra)_
+- `stenosis_length` — stenosis length (mm) (number, mm, range 0.5–50) _(extra)_
+- `discharge_coeff` — discharge coefficient (number, range 0.1–1) _(extra)_
 - `is_enabled` — enabled (boolean) _(all)_
 
 ### MaternalPlacenta

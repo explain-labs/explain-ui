@@ -1,4 +1,4 @@
-import { STREAMS, type StreamId } from "./heartStreams";
+import { MAPCA_STREAMS, STREAMS, type StreamId } from "./heartStreams";
 import type { Anatomy } from "./heartGeometry";
 import { saturation, type Read, type TintKey } from "./heartTint";
 
@@ -165,13 +165,19 @@ export function flowList(read: Read, meter: BeatMeter | null, weightKg: number, 
     if (less > 0.05 * more) item.note = `${num(f.forward * 60)} L→R, ${num(f.back * 60)} R→L`;
     items.push(item);
   }
+  // MAPCAs: what the collaterals take from the aorta to the lungs, all of them together
+  const mapcas = MAPCA_STREAMS.map((id) => meter?.flow(id)).filter((f): f is NonNullable<typeof f> => !!f);
+  const mapcaNet = mapcas.reduce((q, f) => q + f.net, 0);
+  if (mapcas.some((f) => f.forward + f.back > 0)) items.push({ label: "Collaterals (MAPCAs)", value: `${num(mapcaNet * 60)} ${unit}` });
   const ecmo = read(ECMO_FLOW);
   // VA-ECMO also feeds the body, past the heart: Qp:Qs of the heart would mislead
   if (ecmo > 0) items.push({ label: "ECMO", value: `${num(ecmo)} ${unit}` });
   else if (items.length > outputs && meter) {
     const net = (id: StreamId) => meter.flow(id)?.net ?? NaN;
-    // what goes into the aorta minus what leaves through the duct; the caval veins would miss the coronary flow
-    const ratio = (net("paLeft") + net("paRight")) / (net("ascending") - net("duct"));
+    // what goes into the aorta minus what leaves through the duct and the collaterals; the caval veins would
+    // miss the coronary flow. Without central pulmonary arteries their streams read nothing, which is 0 here
+    const pa = (id: StreamId) => meter.flow(id)?.net ?? 0;
+    const ratio = (pa("paLeft") + pa("paRight") + mapcaNet) / (net("ascending") - net("duct") - mapcaNet);
     if (Number.isFinite(ratio) && ratio > 0) items.push({ label: "Qp:Qs", value: ratio.toFixed(1) });
   }
   return items;

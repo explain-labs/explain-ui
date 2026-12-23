@@ -32,15 +32,19 @@ const PVC_LUMEN = "Tapvc.diameter_stenosis_eff";
 const SCALING = "LA_LV.diameter_factor_scaling_ps";
 // the tricuspid annulus, split over the two halves of the right atrium (each carries d / sqrt 2)
 const TV = "RAIVCI_RV.diameter";
+// MAPCAs, by the names the PA-VSD generator gives them (see MAPCA_STREAMS): [lower, upper] place per lung
+const MAPCA_R = [["MAPCA_R", "MAPCA_R1"], ["MAPCA_R2"]];
+const MAPCA_L = [["MAPCA_L", "MAPCA_L1"], ["MAPCA_L2"]];
+const MAPCA_PATHS = [...MAPCA_R, ...MAPCA_L].flat().map((m) => `${m}.diameter`);
 export const SLOW_PATHS: string[] = [
   ...new Set(TINT_KEYS.flatMap((k) => TINT_SOURCE[k].flatMap((m) => [`${m}.to2`, `${m}.solutes.hemoglobin`]))),
-  DUCT_AO, DUCT_PA, FO, VSD, RVOT, RVOT_OPEN, ISTHMUS, PVC, PVC_LUMEN, TV,
+  DUCT_AO, DUCT_PA, FO, VSD, RVOT, RVOT_OPEN, ISTHMUS, PVC, PVC_LUMEN, TV, ...MAPCA_PATHS,
   ...SO2_PATHS,
   ...MONITOR_PATHS,
   ECMO_FLOW,
   SCALING,
 ];
-export type Shunts = Pick<HeartShape, "ductAo" | "ductPa" | "fo" | "vsd" | "rvot" | "isthmus" | "pvc" | "pvcLumen" | "tv">;
+export type Shunts = Pick<HeartShape, "ductAo" | "ductPa" | "fo" | "vsd" | "rvot" | "isthmus" | "pvc" | "pvcLumen" | "tv" | "mapcaR" | "mapcaL">;
 /** Sizes of the shunts and of the RV outflow (its open area as a diameter), relative to the annulus like everything else. */
 export function shuntsOf(read: Read, annulusMm: number): Shunts {
   const d = (p: string) => (annulusMm > 0 ? Math.max(0, read(p) || 0) / annulusMm : 0);
@@ -48,6 +52,9 @@ export function shuntsOf(read: Read, annulusMm: number): Shunts {
     ductAo: d(DUCT_AO), ductPa: d(DUCT_PA), fo: d(FO), vsd: d(VSD), isthmus: d(ISTHMUS),
     pvc: d(PVC), pvcLumen: d(PVC_LUMEN), tv: d(TV) * Math.SQRT2,
     rvot: d(RVOT) * Math.sqrt(Math.max(0, read(RVOT_OPEN) || 0)),
+    // a place holds whichever of its names the patient has; an occluded collateral (lumen 0) is not drawn
+    mapcaR: MAPCA_R.map((names) => Math.max(...names.map((m) => d(`${m}.diameter`)))),
+    mapcaL: MAPCA_L.map((names) => Math.max(...names.map((m) => d(`${m}.diameter`)))),
   };
 }
 
@@ -60,6 +67,7 @@ export function shapeOf(read: Read, annulusMm: number, shunts: Shunts, build: Bu
     arch: build.arch,
     pvcCardiac: build.pvcCardiac,
     pvcInfra: build.pvcInfra,
+    centralPa: build.centralPa,
     rvot: build.pulmonaryAtresia ? 0 : shunts.rvot,
     lv: size("LV"),
     rv: size("RV"),
@@ -96,6 +104,7 @@ export interface Build {
   arch: Arch;
   pvcCardiac: boolean; // tapvc: drains into the right atrium (Darling type II) rather than a systemic vein
   pvcInfra: boolean; // tapvc: drains DOWN, below the diaphragm (Darling type III), into the portal vein or the IVC
+  centralPa: boolean; // false: the central pulmonary arteries are absent (PA-VSD fed by collaterals only)
 }
 export function buildOf(models: any): Build {
   const open = (m: string) => !!models?.[m]?.is_enabled && !models[m].no_flow;
@@ -132,6 +141,8 @@ export function buildOf(models: any): Build {
     arch,
     pvcCardiac: anatomy === "tapvc" && ["RAIVCI", "RASVC", "RA"].includes(outlet),
     pvcInfra: anatomy === "tapvc" && ["PORTAL", "IVCI", "IVC"].includes(outlet),
+    // absent central pulmonary arteries: the scenario switches their branch vessels off
+    centralPa: models?.PAAL?.is_enabled !== false || models?.PAAR?.is_enabled !== false,
   };
 }
 

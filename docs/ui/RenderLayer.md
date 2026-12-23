@@ -124,7 +124,7 @@ Canvas 2D, painted on `requestAnimationFrame` only when something changed; nothi
 | `heartDraw.ts` | Paints those outlines, the streaks and the labels |
 | `heartStreams.ts` | The blood streams: which flow moves which streak, along which line |
 | `heartTint.ts` | Reading by path; O2 content to colour |
-| `heartSignals.ts` | Watch lists, shape from the live values, `buildOf` (normal, Fallot, HLHS, TAPVC or PA-IVS), `heartViewSupport` |
+| `heartSignals.ts` | Watch lists, shape from the live values, `buildOf` (normal, Fallot, HLHS, TAPVC or PA-IVS; `centralPa`), `heartViewSupport` |
 | `heartMarks.ts` | Lesson pointers: diagram component name to a ring around the part and a place for its caption in the margin |
 | `heartNames.ts` | Dutch for the texts of the heart view |
 | `heartReadouts.ts` | Labels, flow list, `BeatMeter` (whole-beat averages), phase of the pumping ventricle from its valves |
@@ -136,7 +136,9 @@ Canvas 2D, painted on `requestAnimationFrame` only when something changed; nothi
 - **Anatomy.** `HeartShape.anatomy` is `normal`, `tof`, `hlhs`, `tapvc` or `paivs` (a `paTrunk` with
   `valvePlate`, thin branches, a thick RV and a tricuspid ring scaled by `tv`). `outline` then adds `override` and `paTrunk` (tof) or
   `aortaRoot` (hlhs), and `atresia` marks the valves that never formed. In tof only the pulmonary valve and trunk
-  narrow; the branches follow the PA volume.
+  narrow; the branches follow the PA volume. Collaterals (`mapcaR` / `mapcaL`, two places per lung) are `wavy`
+  tubes in the descending aorta's layer, and `hiddenRuns` finds the stretches the atria, aorta and caval vein
+  cover, which are traced dashed; `centralPa` false drops the trunk and branches.
 - **HLHS shapes** (`hlhsShapes`). The RV makes the lower border and the apex and moves with its volume. The LV is a
   thick muscle (`lvMuscle`) with a small still cavity; its upper side is the floor of the LA, because the mitral valve
   never formed. The ascending aorta (`aortaRoot`) is a narrow tube with a blind end that flares into the arch. It is
@@ -169,7 +171,7 @@ Viewer **and** editor for the circulation diagram. Lazily imported by `Diagram.v
 
 **Positions:** `sprite.pos.type` is `"arc"` (on the ring at `dgs`), `"rel"` (`x`/`y` in ring radii from the centre) or `"bottom"` (`x` in ring radii, `y` = px up from the canvas bottom edge — the scenario `TITLE` uses it, so the caption sits at the foot of the diagram whatever the panel height or device band). The ring geometry keeps a strip clear for bottom-pinned captions (`footerHeight`: offset + half the caption + a gap, at least the normal margin); a drag keeps a bottom-pinned node bottom-pinned. The edge margin is `settings.ringMargin` px at scaling 1 (default 60, × `scaling`): diagrams whose sprites are large for their scaling raise it — the 0.4-scaled adult scenarios use 135 (adult volumes are ~15× a neonate's), with `yOffset` 0, so the lungs aren't clipped at the top.
 
-**Connector paths:** `layout.path.type` is one of `PATH_TYPES` (`diagramConstants.ts`): `straight`, `arc`/`arc_r` (along the ring between ring nodes, or a chord-arc to an off-ring node), `arc_flip` (that chord-arc mirrored), or `outer` for device lines such as the ECLS cannulas. An `outer` route runs radially out of the ring node, along a concentric track outside the ring, and onto the device node (`outerRoute`, polyline geometry `poly`). The track normally passes through the device node itself. If that arc would cross another node of the same device group (a VV return line heading for RA across the ECLS row), it switches to the bypass track `path.track` (ring radii; ECLS: return 1.6, drainage 1.68, below the row's labels). As a last resort it goes the long way round. A radial run always meets the concentric track at 90°, so `roundCorners` turns each such elbow into a quadratic-Bézier bend (`path.corner`, ring radii, default 0.2, capped at 45% of the adjacent run). Dots on a `poly` move at the same px speed as on a ring arc.
+**Connector paths:** `layout.path.type` is one of `PATH_TYPES` (`diagramConstants.ts`): `straight`, `arc`/`arc_r` (along the ring between ring nodes, or a chord-arc to an off-ring node), `arc_flip` (that chord-arc mirrored), or `outer` for device lines such as the ECLS cannulas. An `outer` route runs radially out of the ring node, along a concentric track outside the ring, and onto the device node (`outerRoute`, polyline geometry `poly`). The track normally passes through the device node itself. If that arc would cross another node of the same device group (a VV return line heading for RA across the ECLS row), it switches to the bypass track `path.track` (ring radii; ECLS: return 1.6, drainage 1.68, below the row's labels). As a last resort it goes the long way round. When both ends sit on the ring (the device's own radius *is* the ring — e.g. the PA-VSD collaterals, descending aorta → lungs), the route always takes the `path.track` bypass outside it, the short way round. A radial run always meets the concentric track at 90°, so `roundCorners` turns each such elbow into a quadratic-Bézier bend (`path.corner`, ring radii, default 0.2, capped at 45% of the adjacent run). Dots on a `poly` move at the same px speed as on a ring arc.
 
 **Flow arrows (opt-in):** `settings.flowMarker: "arrow"` draws each connector's flow markers as small arrowheads pointing along the flow (they turn round when the flow reverses) instead of dots; count, speed, size, opacity and colour follow the same rules. The four ToF scenarios use it.
 

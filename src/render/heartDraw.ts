@@ -1,4 +1,4 @@
-import { BOX, coneWidth, outline, spline, type Coarctation, type Cone, type HeartOutline, type HeartShape, type Hole, type Override, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
+import { BOX, coneWidth, hiddenRuns, outline, spline, type Coarctation, type Cone, type HeartOutline, type HeartShape, type Hole, type Override, type Papillary, type Pt, type Tube, type Valve } from "./heartGeometry";
 import type { Labels } from "./heartReadouts";
 import { markOf, type Highlight } from "./heartMarks";
 import { STREAMS, streamLines, streaks, type StreamId } from "./heartStreams";
@@ -501,8 +501,10 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   // and duct blood rather than ascending-aortic blood when it is not
   const ductTint = mix(tint.pa, tint.ad, motions.duct?.forward ?? 1);
 
-  layer(ctx, [vessel(o.aortaDown, tint.ad)]);
-  flow("descending");
+  // MAPCAs share the descending aorta's layer, so they spring from it without a seam, and lie at the very
+  // back: they run behind the heart to the lungs, and whatever covers them is traced dashed at the end
+  layer(ctx, [vessel(o.aortaDown, tint.ad), ...o.mapcas.map((m) => vessel(m.tube, tint.ad))]);
+  flow("descending", ...o.mapcas.map((m) => m.id));
   // tapvc: the confluence shares the veins' layer so they merge into one vessel, and both are drawn
   // BEFORE the left atrium, which then covers the middle of the confluence - that is what a connection
   // running behind the atrium looks like on a cut-away, and what the Basel figure draws as a hidden
@@ -526,8 +528,10 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     chamber(o.la, tint.la, ATRIUM_WALL, MUSCLE_ATRIUM),
   ]);
   if (!o.confluence) flow("pvRightUp", "pvRightLow", "pvLeftUp", "pvLeftLow");
-  layer(ctx, [vessel(o.paRight, tint.pa)]);
-  flow("paRight");
+  if (o.centralPa) {
+    layer(ctx, [vessel(o.paRight, tint.pa)]);
+    flow("paRight");
+  }
   const aorta = () => {
     layer(ctx, [
       // The duct shares the aorta's layer, in every patient including an interrupted arch. layer() draws
@@ -578,6 +582,9 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   // see between the confluence and the ostium.
   if (o.confluence) hiddenCourse(ctx, o.confluence, tint.pv, k);
   if (o.anomalousVein && o.pvcCardiac) hiddenCourse(ctx, o.anomalousVein, tint.pv, k);
+  // the collaterals where the atria, the aorta and the caval vein cover them
+  const covers = [o.aorta, o.svc, ...(o.centralPa ? [o.paRight, o.paMain] : [])];
+  for (const m of o.mapcas) for (const run of hiddenRuns(m.tube, [o.la, o.ra], covers)) hiddenCourse(ctx, run, tint.ad, k);
   if (o.fo) {
     port(ctx, hole(o.fo), o.fo.depth / 2 + 4, o.fo.depth / 2 + 4, blood(ctx, o.la, tint.la), tint.ra);
     if (o.atresia.left) remnants(ctx, o.fo);
@@ -613,7 +620,7 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
   flow("tricuspid", "mitral", "lvot", "rvot");
   // the blind root lies on the ventricles, behind the pulmonary trunk
   if (o.aortaRoot) aorta();
-  layer(ctx, [vessel(o.paFork, tint.pa), ...(o.paTrunk ? [trunk(o.paTrunk)] : []), vessel(o.paMain, tint.pa)]);
+  if (o.centralPa) layer(ctx, [vessel(o.paFork, tint.pa), ...(o.paTrunk ? [trunk(o.paTrunk)] : []), vessel(o.paMain, tint.pa)]);
   if (!o.atresia.pulmonary) port(ctx, v.pulmonary, 6, 14, blood(ctx, o.rv, tint.rv), tint.pa, 0);
   if (o.duct) {
     // open the wall of the pulmonary artery where the duct comes in

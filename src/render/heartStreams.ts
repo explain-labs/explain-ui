@@ -1,4 +1,4 @@
-import type { HeartOutline, Pt } from "./heartGeometry";
+import type { HeartOutline, MapcaId, Pt } from "./heartGeometry";
 import { PX_PER_ANNULUS, spline } from "./heartGeometry";
 import type { Read, TintKey } from "./heartTint";
 
@@ -10,7 +10,7 @@ export type StreamId =
   | "svc" | "ivc" | "tricuspid" | "rvot" | "paTrunk" | "paLeft" | "paRight"
   | "pvRightUp" | "pvRightLow" | "pvLeftUp" | "pvLeftLow" | "mitral" | "lvot" | "ascending" | "arch"
   | "rvao" | "coronary" | "descending" | "neck0" | "neck1" | "neck2" | "duct" | "fo" | "vsd"
-  | "confluence" | "anomalousVein";
+  | "confluence" | "anomalousVein" | MapcaId;
 
 export interface StreamDef {
   id: StreamId;
@@ -58,7 +58,16 @@ export const STREAMS: StreamDef[] = [
   // only place in the drawing where oxygenated blood is on the venous side.
   def("confluence", ["PV_LA"], "pv", "pv"),
   def("anomalousVein", ["PV_LA"], "pv", "svc"),
+  // MAPCAs: each collateral's own resistor, aorta -> lung forward, in descending-aortic blood. Read by the
+  // names scripts/_make_pavsd.mjs gives them (one per lung: MAPCA_R / MAPCA_L; two: ..1 lower, ..2 upper),
+  // because the watched paths are fixed: a collateral named otherwise is simulated but not drawn.
+  def("mapcaR0", ["MAPCA_R_RES", "MAPCA_R1_RES"], "ad", "ad"),
+  def("mapcaR1", ["MAPCA_R2_RES"], "ad", "ad"),
+  def("mapcaL0", ["MAPCA_L_RES", "MAPCA_L1_RES"], "ad", "ad"),
+  def("mapcaL1", ["MAPCA_L2_RES"], "ad", "ad"),
 ];
+/** All the collateral streams: their flows add up to what the lungs get from the collaterals. */
+export const MAPCA_STREAMS: MapcaId[] = ["mapcaR0", "mapcaR1", "mapcaL0", "mapcaL1"];
 export const FLOW_PATHS = [...new Set(STREAMS.flatMap((s) => s.flows))].map((m) => `${m}.flow`);
 
 /** Flow on a stream (L/s); 0 for what the model does not have. */
@@ -126,6 +135,8 @@ export function streamLines(o: HeartOutline): Partial<Record<StreamId, Line>> {
     out.coronary = l([...o.aortaRoot.line].reverse(), o.aortaRoot.width);
   }
   if (o.duct) out.duct = l(o.duct.line, o.duct.width, o.duct.width2);
+  if (!o.centralPa) delete out.paTrunk, delete out.paLeft, delete out.paRight;
+  for (const m of o.mapcas) out[m.id] = l(m.tube.line, m.tube.width);
   if (o.confluence) out.confluence = l(o.confluence.line, o.confluence.width);
   if (o.anomalousVein) out.anomalousVein = l(o.anomalousVein.line, o.anomalousVein.width);
   for (const k of ["fo", "vsd"] as const) {

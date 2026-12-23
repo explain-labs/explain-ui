@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REF, area, coneWidth, outline, valve, type ValveName } from "./heartGeometry";
+import { REF, area, coneWidth, hiddenRuns, outline, valve, wavy, type ValveName } from "./heartGeometry";
 
 describe("heart geometry", () => {
   it("makes a chamber larger when it fills", () => {
@@ -153,5 +153,29 @@ describe("heart geometry", () => {
     // a vein with no narrowing has no waist at all
     expect(outline({ ...REF, anatomy: "tapvc", pvc: 0.66, pvcLumen: 0.66 }).pvStenosis).toBeNull();
     expect(outline({ ...REF, anatomy: "normal", pvc: 0.66, pvcLumen: 0.23 }).pvStenosis).toBeNull();
+  });
+});
+
+describe("collaterals of PA-VSD", () => {
+  it("draws a tortuous vessel that leaves its parent straight", () => {
+    const t = wavy([{ x: 0, y: 0 }, { x: 400, y: 0 }], 20);
+    expect(t.line[0].y).toBe(0);
+    expect(Math.abs(t.line[1].y)).toBeLessThan(Math.abs(t.line[3].y));
+    expect(Math.max(...t.line.map((p) => Math.abs(p.y)))).toBeGreaterThan(3);
+  });
+  it("finds the stretches a vessel hides behind the heart", () => {
+    const t = { line: Array.from({ length: 21 }, (_, i) => ({ x: i * 10, y: 0 })), width: 10 };
+    const square = [{ x: 50, y: -20 }, { x: 150, y: -20 }, { x: 150, y: 20 }, { x: 50, y: 20 }];
+    const runs = hiddenRuns(t, [square], []);
+    expect(runs.length).toBe(1);
+    expect(runs[0].line[0].x).toBe(50);
+    expect(runs[0].line.at(-1)!.x).toBeGreaterThanOrEqual(140);
+  });
+  it("thins the central arteries when collaterals feed the lungs too, and drops them when they are absent", () => {
+    const tofPa = outline({ ...REF, anatomy: "tof", rvot: 0 });
+    const dual = outline({ ...REF, anatomy: "tof", rvot: 0, mapcaR: [0.14, 0], mapcaL: [0.14, 0] });
+    expect(dual.paMain.width).toBeLessThan(tofPa.paMain.width);
+    expect(dual.mapcas.map((m) => m.id)).toEqual(["mapcaR0", "mapcaL0"]);
+    expect(outline({ ...REF, mapcaR: [0.16, 0.16], mapcaL: [0, 0], centralPa: false }).centralPa).toBe(false);
   });
 });

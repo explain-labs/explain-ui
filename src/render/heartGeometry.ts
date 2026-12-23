@@ -21,7 +21,10 @@ export const BOX = { x: 100, y: 40, w: 870, h: 1030 };
  *  paivs: pulmonary atresia with an intact ventricular septum, after chd-diagrams.com 077_1 (tripartite RV)
  *  and 077_3 (small RV, cyanosis): no VSD, a thick-walled blind RV whose narrow infundibulum ends at the
  *  plate of an atretic pulmonary valve, a thin trunk and thin branches fed through the duct. How small
- *  the RV is comes from its live volume, and the mixed (purple) left heart from the live saturations. */
+ *  the RV is comes from its live volume, and the mixed (purple) left heart from the live saturations.
+ *  Pulmonary atresia with a VSD and major aortopulmonary collaterals (MAPCAs) is the tof anatomy with an
+ *  atretic outflow, plus the collaterals (`mapcaR` / `mapcaL`) and, in the collateral-only type, no
+ *  central pulmonary arteries at all (`centralPa` false): chd-diagrams.com 079 and 080. */
 export type Anatomy = "normal" | "tof" | "hlhs" | "tapvc" | "paivs";
 /** Obstruction of the aortic arch, which is a property of the great vessels rather than of the chambers,
  *  so it is tracked beside `Anatomy` and not inside it. coarctation: a shelf of ductal tissue narrows the
@@ -54,6 +57,11 @@ export interface HeartShape {
   pvcCardiac: boolean; // tapvc: cardiac type (into the right atrium) rather than supracardiac
   pvcInfra: boolean; // tapvc: infracardiac type (down, below the diaphragm) rather than supracardiac
   tv: number; // tricuspid annulus / mitral annulus diameter, 0 = not known (drawn normal)
+  // MAPCAs: lumen / annulus diameter of each collateral to the patient's right (R) and left (L) lung, in two
+  // places per side - [lower, upper] - so a patient with one per lung fills the lower ones. 0 = none
+  mapcaR: number[];
+  mapcaL: number[];
+  centralPa: boolean; // false: no central pulmonary arteries (PA-VSD with collaterals only)
 }
 /** Design px of a width of one mitral annulus; keeps vessels, duct and defects in proportion. */
 export const PX_PER_ANNULUS = 122;
@@ -65,6 +73,7 @@ export const REF: HeartShape = {
   septum: 0, mitral: 0, tricuspid: 0, aortic: 0, pulmonary: 0,
   ductAo: 0, ductPa: 0, fo: 0, vsd: 0, anatomy: "normal", rvot: 0.73, arch: "normal", isthmus: 0,
   pvc: 0, pvcLumen: 0, pvcCardiac: false, pvcInfra: false, tv: 0,
+  mapcaR: [0, 0], mapcaL: [0, 0], centralPa: true,
 };
 // A tricuspid annulus this size relative to the mitral one is drawn at the full ring: the median of neonates
 // with PA-IVS whose valve was big enough for a decompressed, biventricular repair (Manhem 2025, TV z ~0).
@@ -215,6 +224,9 @@ function papillary(base: Pt, v: Valve, leaflet: 0 | 1, size: number): Papillary 
 // a free-wall point moves towards or away from its core as the chamber empties or fills
 const wallPoint = (core: Pt, ref: Pt, g: number) => lerp(core, ref, g);
 
+/** The collaterals, one stream each: R/L is the patient's lung (the picture is a frontal view, so R is
+ *  drawn on the left), 0 the lower place and 1 the upper one. */
+export type MapcaId = "mapcaR0" | "mapcaR1" | "mapcaL0" | "mapcaL1";
 export interface HeartOutline {
   lv: Pt[];
   rv: Pt[];
@@ -262,6 +274,8 @@ export interface HeartOutline {
   override: Override | null; // tof
   atresia: { pulmonary: boolean; left: boolean }; // valves that never formed: no leaflets, no opening
   valvePlate: boolean; // paivs: the atretic pulmonary valve is a plate at the blind end of the trunk (membranous atresia)
+  centralPa: boolean; // false: no pulmonary trunk and no branches are drawn (PA-VSD with collaterals only)
+  mapcas: { id: MapcaId; tube: Tube }[]; // the collaterals, off the descending aorta, behind the heart
 }
 /** A narrowing of a vessel: where it sits, which way the vessel runs there, the vessel's own width and
  *  the lumen left open. Used for the coarctation shelf and for the pinched vertical vein of TAPVC —
@@ -297,6 +311,47 @@ export interface Tube {
   width: number;
 }
 const tube = (pts: Pt[], width: number): Tube => ({ line: spline(pts, false, 12), width });
+/** A tortuous vessel: the smooth course through `pts`, rippled sideways by `amp` design px every `wave` px.
+ *  The ripple grows from nothing over the first `wave` px, so the vessel leaves its parent straight. */
+export function wavy(pts: Pt[], width: number, amp = 5, wave = 95): Tube {
+  const l = spline(pts, false, 16);
+  let s = 0;
+  const line = l.map((q, i) => {
+    if (i) s += Math.hypot(q.x - l[i - 1].x, q.y - l[i - 1].y);
+    const a = l[Math.max(0, i - 1)];
+    const b = l[Math.min(l.length - 1, i + 1)];
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const off = amp * Math.min(1, s / wave) * Math.sin((2 * Math.PI * s) / wave);
+    return pt(q.x - ((b.y - a.y) / d) * off, q.y + ((b.x - a.x) / d) * off);
+  });
+  return { line, width };
+}
+/** Is the point inside the closed outline (even-odd)? */
+export function inside(p: Pt, poly: Pt[]): boolean {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [a, b] = [poly[i], poly[j]];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
+}
+/** Is the point within a tube? */
+export function onTube(p: Pt, t: Tube): boolean {
+  const r2 = (t.width / 2) ** 2;
+  return t.line.some((q) => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 <= r2);
+}
+/** The stretches of `t` that lie under any of the given outlines or tubes, as tubes of their own: what a
+ *  vessel running behind them hides, and so what the renderer traces as a dashed course. */
+export function hiddenRuns(t: Tube, polys: Pt[][], tubes: Tube[]): Tube[] {
+  const runs: Tube[] = [];
+  let run: Pt[] = [];
+  for (const q of t.line) {
+    if (polys.some((p) => inside(q, p)) || tubes.some((u) => onTube(q, u))) run.push(q);
+    else if (run.length) (run.length > 2 && runs.push({ line: run, width: t.width }), (run = []));
+  }
+  if (run.length > 2) runs.push({ line: run, width: t.width });
+  return runs;
+}
 
 /**
  * A place on a vessel's own line: the point nearest `to`, stepped `back` design px along the line
@@ -361,6 +416,27 @@ function hlhsShapes(gr: number) {
   };
 }
 
+// The collaterals' courses, after chd-diagrams.com 079 and 080_2: off the descending aorta, behind the
+// heart, out to each hilum. The lower pair runs just below where the pulmonary branches go and is the one a
+// patient with a single collateral per lung has; the upper pair takes the branches' own level, which is
+// empty when there are no central pulmonary arteries. The patient's right lung is the picture's left.
+const MAPCA_COURSE: Record<MapcaId, Pt[]> = {
+  mapcaR0: [pt(742, 470), pt(600, 458), pt(450, 442), pt(300, 434), pt(110, 436)],
+  mapcaR1: [pt(744, 420), pt(610, 398), pt(430, 378), pt(260, 372), pt(110, 380)],
+  mapcaL0: [pt(746, 445), pt(800, 418), pt(880, 398), pt(965, 388)],
+  mapcaL1: [pt(748, 400), pt(800, 362), pt(880, 336), pt(965, 322)],
+};
+function mapcaTubes(s: HeartShape, px: (d: number, max: number) => number): { id: MapcaId; tube: Tube }[] {
+  const out: { id: MapcaId; tube: Tube }[] = [];
+  for (const [side, lumens] of [["R", s.mapcaR], ["L", s.mapcaL]] as const)
+    (lumens ?? []).slice(0, 2).forEach((d, i) => {
+      if (!(d > 0)) return;
+      const id = `mapca${side}${i}` as MapcaId;
+      out.push({ id, tube: wavy(MAPCA_COURSE[id], clamp(px(d, 40), 12, 40)) });
+    });
+  return out;
+}
+
 export function outline(s: HeartShape): HeartOutline {
   const tof = s.anatomy === "tof";
   const hlhs = s.anatomy === "hlhs";
@@ -389,7 +465,9 @@ export function outline(s: HeartShape): HeartOutline {
   const trunkEnd = 38; // the bifurcation, as an index on the line
   // paivs: the trunk is hypoplastic but present right down to the valve plate (Basel 077_1, label 2), and
   // the branches are thin too: they have only ever carried what the duct sends them
-  const branches = paivs ? 0.6 : 0.74;
+  // PA-VSD with collaterals: the central arteries that are there are small, part of the lungs being fed elsewhere
+  const collaterals = [...(s.mapcaR ?? []), ...(s.mapcaL ?? [])].some((d) => d > 0);
+  const branches = paivs || collaterals ? 0.6 : 0.74;
   const paTrunk: Cone | null = tof
     ? { line: whole.line.slice(0, trunkEnd + 1), width: paAtresia ? 12 : Math.max(22, rvot * 1.1), width2: wPa * 0.74 }
     : paivs
@@ -700,6 +778,8 @@ export function outline(s: HeartShape): HeartOutline {
     aortaRoot: hlhs ? { line: aortaLine.slice(0, rootEnd + 1), width: wAo * 0.5, width2: wAo, flare: 8, blind: true } : null,
     atresia: { pulmonary: paAtresia || paivs, left: hlhs },
     valvePlate: paivs,
+    centralPa: s.centralPa !== false,
+    mapcas: mapcaTubes(s, px),
     override: tof ? { crestL: s1, crestR: over(s1), wall: gap, low: lerp(sept(0.55, 1), over(sept(0.55, 1)), 0.5) } : null,
     arteriesNeck: [
       tube([pt(540, 232), pt(512, 150), pt(470, 60)], wAo * 0.42), // brachiocephalic
