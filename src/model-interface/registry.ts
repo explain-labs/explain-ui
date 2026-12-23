@@ -6861,6 +6861,165 @@ export const MODEL_INTERFACES: Record<string, InterfaceField[]> = {
       "readonly": true
     }
   ],
+  "Mapca": [
+    {
+      "target": "description",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "caption",
+      "readonly": true,
+      "caption": "description"
+    },
+    {
+      "target": "is_enabled",
+      "type": "boolean",
+      "build_prop": true,
+      "edit_mode": "all",
+      "readonly": false,
+      "caption": "enabled"
+    },
+    {
+      "caption": "collateral lumen (mm), 0 = occluded",
+      "target": "diameter",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0,
+      "ul": 6,
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": false,
+      "slider": true
+    },
+    {
+      "caption": "stenosis lumen (mm), 0 = none",
+      "target": "stenosis_diameter",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0,
+      "ul": 6,
+      "build_prop": true,
+      "edit_mode": "basic",
+      "readonly": false,
+      "slider": true
+    },
+    {
+      "caption": "collateral length (mm)",
+      "target": "length",
+      "type": "number",
+      "delta": 1,
+      "factor": 1,
+      "rounding": 1,
+      "ll": 1,
+      "ul": 120,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "stenosis length (mm)",
+      "target": "stenosis_length",
+      "type": "number",
+      "delta": 0.5,
+      "factor": 1,
+      "rounding": 1,
+      "ll": 0.5,
+      "ul": 50,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "discharge coefficient",
+      "target": "discharge_coeff",
+      "type": "number",
+      "delta": 0.05,
+      "factor": 1,
+      "rounding": 2,
+      "ll": 0.1,
+      "ul": 1,
+      "build_prop": true,
+      "edit_mode": "extra",
+      "readonly": false
+    },
+    {
+      "caption": "collateral resistor",
+      "target": "resistor",
+      "type": "string",
+      "build_prop": true,
+      "edit_mode": "advanced",
+      "readonly": false
+    },
+    {
+      "caption": "flow, aorta to lung (mL/min)",
+      "target": "flow",
+      "type": "number",
+      "delta": 1,
+      "factor": 60000,
+      "rounding": 0,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "pressure drop (mmHg)",
+      "target": "pres_drop",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 1,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "peak jet velocity (m/s)",
+      "target": "velocity_peak",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "end-diastolic velocity (m/s)",
+      "target": "velocity_min",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "build_prop": false,
+      "edit_mode": "basic",
+      "readonly": true
+    },
+    {
+      "caption": "narrowest lumen (mm)",
+      "target": "diameter_min",
+      "type": "number",
+      "delta": 0.1,
+      "factor": 1,
+      "rounding": 2,
+      "build_prop": false,
+      "edit_mode": "extra",
+      "readonly": true
+    },
+    {
+      "caption": "viscous resistance (mmHg*s/L)",
+      "target": "res",
+      "type": "number",
+      "delta": 1,
+      "factor": 1,
+      "rounding": 0,
+      "build_prop": false,
+      "edit_mode": "advanced",
+      "readonly": true
+    }
+  ],
   "PulmonaryVenousConnection": [
     {
       "target": "description",
