@@ -30,21 +30,23 @@ const ISTHMUS = "Coarctation.diameter"; // coarctation: the shelf's current lume
 const PVC = "Tapvc.diameter_eff";
 const PVC_LUMEN = "Tapvc.diameter_stenosis_eff";
 const SCALING = "LA_LV.diameter_factor_scaling_ps";
+// the tricuspid annulus, split over the two halves of the right atrium (each carries d / sqrt 2)
+const TV = "RAIVCI_RV.diameter";
 export const SLOW_PATHS: string[] = [
   ...new Set(TINT_KEYS.flatMap((k) => TINT_SOURCE[k].flatMap((m) => [`${m}.to2`, `${m}.solutes.hemoglobin`]))),
-  DUCT_AO, DUCT_PA, FO, VSD, RVOT, RVOT_OPEN, ISTHMUS, PVC, PVC_LUMEN,
+  DUCT_AO, DUCT_PA, FO, VSD, RVOT, RVOT_OPEN, ISTHMUS, PVC, PVC_LUMEN, TV,
   ...SO2_PATHS,
   ...MONITOR_PATHS,
   ECMO_FLOW,
   SCALING,
 ];
-export type Shunts = Pick<HeartShape, "ductAo" | "ductPa" | "fo" | "vsd" | "rvot" | "isthmus" | "pvc" | "pvcLumen">;
+export type Shunts = Pick<HeartShape, "ductAo" | "ductPa" | "fo" | "vsd" | "rvot" | "isthmus" | "pvc" | "pvcLumen" | "tv">;
 /** Sizes of the shunts and of the RV outflow (its open area as a diameter), relative to the annulus like everything else. */
 export function shuntsOf(read: Read, annulusMm: number): Shunts {
   const d = (p: string) => (annulusMm > 0 ? Math.max(0, read(p) || 0) / annulusMm : 0);
   return {
     ductAo: d(DUCT_AO), ductPa: d(DUCT_PA), fo: d(FO), vsd: d(VSD), isthmus: d(ISTHMUS),
-    pvc: d(PVC), pvcLumen: d(PVC_LUMEN),
+    pvc: d(PVC), pvcLumen: d(PVC_LUMEN), tv: d(TV) * Math.SQRT2,
     rvot: d(RVOT) * Math.sqrt(Math.max(0, read(RVOT_OPEN) || 0)),
   };
 }
@@ -108,7 +110,11 @@ export function buildOf(models: any): Build {
       ? "hlhs"
       : open("RV_AA")
         ? "tof"
-        : "normal";
+        : // pulmonary atresia with an intact septum: the RV has no way out at all - no valve, no overriding
+          // aorta, no VSD - so only the tricuspid valve, backwards
+          !open("RV_PA") && !(Number(models?.Shunts?.diameter_vsd) > 0)
+          ? "paivs"
+          : "normal";
   // The arch is read the same way, from the model rather than from the scenario's name: a Coarctation
   // model means a shelf of ductal tissue at the isthmus, an isthmus that carries no flow means the arch
   // is interrupted.
@@ -122,7 +128,7 @@ export function buildOf(models: any): Build {
   const outlet = String(models?.Tapvc?.outlet ?? "");
   return {
     anatomy,
-    pulmonaryAtresia: anatomy === "tof" && !open("RV_PA"),
+    pulmonaryAtresia: (anatomy === "tof" || anatomy === "paivs") && !open("RV_PA"),
     arch,
     pvcCardiac: anatomy === "tapvc" && ["RAIVCI", "RASVC", "RA"].includes(outlet),
     pvcInfra: anatomy === "tapvc" && ["PORTAL", "IVCI", "IVC"].includes(outlet),

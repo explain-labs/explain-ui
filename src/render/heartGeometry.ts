@@ -17,8 +17,12 @@ export const BOX = { x: 100, y: 40, w: 870, h: 1030 };
  *  `pvcInfra` carry it: neither is the supracardiac route, up a vertical vein and across the innominate
  *  vein into the superior caval vein; `pvcCardiac` is a short coronary sinus along the atrioventricular
  *  groove into the right atrium; `pvcInfra` is a descending vein down behind the heart, through the
- *  diaphragm, into the inferior caval vein. */
-export type Anatomy = "normal" | "tof" | "hlhs" | "tapvc";
+ *  diaphragm, into the inferior caval vein.
+ *  paivs: pulmonary atresia with an intact ventricular septum, after chd-diagrams.com 077_1 (tripartite RV)
+ *  and 077_3 (small RV, cyanosis): no VSD, a thick-walled blind RV whose narrow infundibulum ends at the
+ *  plate of an atretic pulmonary valve, a thin trunk and thin branches fed through the duct. How small
+ *  the RV is comes from its live volume, and the mixed (purple) left heart from the live saturations. */
+export type Anatomy = "normal" | "tof" | "hlhs" | "tapvc" | "paivs";
 /** Obstruction of the aortic arch, which is a property of the great vessels rather than of the chambers,
  *  so it is tracked beside `Anatomy` and not inside it. coarctation: a shelf of ductal tissue narrows the
  *  isthmus, and narrows further as the duct constricts. interrupted: the arch is simply discontinuous. */
@@ -49,6 +53,7 @@ export interface HeartShape {
   pvcLumen: number; // tapvc: its narrowest point, where it crosses the left pulmonary artery
   pvcCardiac: boolean; // tapvc: cardiac type (into the right atrium) rather than supracardiac
   pvcInfra: boolean; // tapvc: infracardiac type (down, below the diaphragm) rather than supracardiac
+  tv: number; // tricuspid annulus / mitral annulus diameter, 0 = not known (drawn normal)
 }
 /** Design px of a width of one mitral annulus; keeps vessels, duct and defects in proportion. */
 export const PX_PER_ANNULUS = 122;
@@ -59,8 +64,12 @@ export const REF: HeartShape = {
   lv: 1.7, rv: 1.88, la: 1.5, ra: 1.42, ao: 1.55, pa: 1.55,
   septum: 0, mitral: 0, tricuspid: 0, aortic: 0, pulmonary: 0,
   ductAo: 0, ductPa: 0, fo: 0, vsd: 0, anatomy: "normal", rvot: 0.73, arch: "normal", isthmus: 0,
-  pvc: 0, pvcLumen: 0, pvcCardiac: false, pvcInfra: false,
+  pvc: 0, pvcLumen: 0, pvcCardiac: false, pvcInfra: false, tv: 0,
 };
+// A tricuspid annulus this size relative to the mitral one is drawn at the full ring: the median of neonates
+// with PA-IVS whose valve was big enough for a decompressed, biventricular repair (Manhem 2025, TV z ~0).
+// Smaller rings shrink in proportion - the small-RV type is 0.50-0.57 - and larger ones are not enlarged.
+const TV_FULL = 0.95;
 
 /** Dimensionless size of a volume (L) in a heart with this mitral annulus (mm). */
 export function sizeOf(volL: number, annulusMm: number): number {
@@ -252,6 +261,7 @@ export interface HeartOutline {
   vsd: Hole | null;
   override: Override | null; // tof
   atresia: { pulmonary: boolean; left: boolean }; // valves that never formed: no leaflets, no opening
+  valvePlate: boolean; // paivs: the atretic pulmonary valve is a plate at the blind end of the trunk (membranous atresia)
 }
 /** A narrowing of a vessel: where it sits, which way the vessel runs there, the vessel's own width and
  *  the lumen left open. Used for the coarctation shelf and for the pinched vertical vein of TAPVC —
@@ -320,6 +330,15 @@ function ringOf(t: Tube): { a: Pt; b: Pt } {
   return { a: pt(p.x + x, p.y + y), b: pt(p.x - x, p.y - y) };
 }
 
+// The tricuspid ring at the patient's annulus: shrunk about its centre when the valve is small (the
+// hypoplastic RV of PA-IVS), so the RV inflow - and with it the RV cavity, which hangs off the ring - looks it
+function tricuspidRing(tv: number): { a: Pt; b: Pt } {
+  const { a, b } = RINGS.tricuspid;
+  const f = tv > 0 ? clamp(tv / TV_FULL, 0.45, 1) : 1;
+  const mid = lerp(a, b, 0.5);
+  return { a: lerp(mid, a, f), b: lerp(mid, b, f) };
+}
+
 // hlhs: the RV is the only pump and makes the lower border and the apex; the LV is a thick muscle on its
 // left shoulder. Its upper side is the floor of the left atrium, where the mitral valve never formed; the small
 // cavity below it neither fills nor empties
@@ -346,6 +365,7 @@ export function outline(s: HeartShape): HeartOutline {
   const tof = s.anatomy === "tof";
   const hlhs = s.anatomy === "hlhs";
   const tapvc = s.anatomy === "tapvc";
+  const paivs = s.anatomy === "paivs";
   const cardiac = tapvc && s.pvcCardiac;
   const infra = tapvc && !cardiac && s.pvcInfra;
   // holes, duct and outflow tract at their live size; the smallest stay just visible
@@ -356,7 +376,9 @@ export function outline(s: HeartShape): HeartOutline {
   const gra = stretch(s.ra, REF.ra);
   // the same muscle around a smaller cavity is thicker; an RV that pumps at systemic pressure is as thick as an LV
   const lvWall = clamp(32 * Math.pow(gl, -0.75), 20, 62);
-  const rvWall = clamp((tof || hlhs ? 28 : 15) * Math.pow(gr, -0.75), 10, tof || hlhs ? 46 : 30);
+  // paivs: the blind RV contracts against an atretic valve at suprasystemic pressure, so it is as thick as tof's
+  const thickRv = tof || hlhs || paivs;
+  const rvWall = clamp((thickRv ? 28 : 15) * Math.pow(gr, -0.75), 10, thickRv ? 46 : 30);
 
   // the trunk rises into the arch and divides there, below the duct
   const wPa = 76 * clamp(s.pa > 0 ? s.pa / REF.pa : 1, 0.6, 1.5);
@@ -365,12 +387,17 @@ export function outline(s: HeartShape): HeartOutline {
   const rvot = px(s.rvot, 70);
   const paAtresia = tof && !rvot;
   const trunkEnd = 38; // the bifurcation, as an index on the line
+  // paivs: the trunk is hypoplastic but present right down to the valve plate (Basel 077_1, label 2), and
+  // the branches are thin too: they have only ever carried what the duct sends them
+  const branches = paivs ? 0.6 : 0.74;
   const paTrunk: Cone | null = tof
     ? { line: whole.line.slice(0, trunkEnd + 1), width: paAtresia ? 12 : Math.max(22, rvot * 1.1), width2: wPa * 0.74 }
-    : null;
-  const paMain: Tube = paTrunk ? { line: whole.line.slice(trunkEnd - 2), width: wPa * 0.74 } : whole;
+    : paivs
+      ? { line: whole.line.slice(0, trunkEnd + 1), width: 26, width2: wPa * branches }
+      : null;
+  const paMain: Tube = paTrunk ? { line: whole.line.slice(trunkEnd - 2), width: wPa * branches } : whole;
   const v = {
-    tricuspid: valve("tricuspid", s.tricuspid),
+    tricuspid: valve("tricuspid", s.tricuspid, tricuspidRing(s.tv)),
     mitral: valve("mitral", hlhs ? 0 : s.mitral),
     pulmonary: valve("pulmonary", s.pulmonary, ringOf(paTrunk ?? paMain)),
     aortic: valve("aortic", hlhs ? 0 : s.aortic, tof ? { a: pt(553, 618), b: pt(650, 584) } : undefined),
@@ -671,7 +698,8 @@ export function outline(s: HeartShape): HeartOutline {
     aorta: { line: aortaMain, width: wAo },
     aortaDistal: interrupted ? { line: aortaLine.slice(archResumesAt), width: wAo } : null,
     aortaRoot: hlhs ? { line: aortaLine.slice(0, rootEnd + 1), width: wAo * 0.5, width2: wAo, flare: 8, blind: true } : null,
-    atresia: { pulmonary: paAtresia, left: hlhs },
+    atresia: { pulmonary: paAtresia || paivs, left: hlhs },
+    valvePlate: paivs,
     override: tof ? { crestL: s1, crestR: over(s1), wall: gap, low: lerp(sept(0.55, 1), over(sept(0.55, 1)), 0.5) } : null,
     arteriesNeck: [
       tube([pt(540, 232), pt(512, 150), pt(470, 60)], wAo * 0.42), // brachiocephalic

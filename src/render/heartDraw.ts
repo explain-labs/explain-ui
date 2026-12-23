@@ -638,6 +638,11 @@ export function drawHeart(ctx: CanvasRenderingContext2D, w: number, h: number, s
     membrane(ctx, { x: x - 7, y: y + 6 }, { x: x + 9, y: y + 1 }, 7);
   } else leaflets(ctx, v.aortic, 6.5);
   if (!o.atresia.pulmonary) leaflets(ctx, v.pulmonary, o.override ? 5 : 6.5);
+  else if (o.valvePlate && o.paTrunk) {
+    // paivs: the imperforate valve, a plate across the blind end of the trunk where the RV outflow ends
+    const [a, b] = coneSides(o.paTrunk);
+    membrane(ctx, a[0], b[0], 7);
+  }
   if (highlight) {
     const margin = (w / k - BOX.w) / 2;
     marks(ctx, highlight, o, k, BOX.x - margin, BOX.x + BOX.w + margin);

@@ -36,6 +36,8 @@ export const SCENARIO_LABELS: Record<string, string> = {
   tapvc_cardiac: "TAPVC, cardiac, via coronary sinus",
   tapvc_infracardiac: "TAPVC, infracardiac, ductus venosus open",
   tapvc_infracardiac_obstructed: "TAPVC, infracardiac, obstructed (ductus venosus closed)",
+  paivs: "Pulmonary atresia, intact septum, tripartite RV",
+  paivs_small_rv: "Pulmonary atresia, intact septum, small RV",
 };
 
 /** The name to show for a scenario key, or the key itself when it has no label. */

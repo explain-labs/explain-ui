@@ -24,11 +24,11 @@ describe("heart view signals in the shipped scenarios", () => {
       const models = modelsOf(file);
       const why = heartViewSupport(models);
       expect(why).toBe("");
-      const anatomy = file.startsWith("tof") ? "tof" : file === "hlhs.json" ? "hlhs" : file.startsWith("tapvc") ? "tapvc" : "normal";
+      const anatomy = file.startsWith("tof") ? "tof" : file === "hlhs.json" ? "hlhs" : file.startsWith("tapvc") ? "tapvc" : file.startsWith("paivs") ? "paivs" : "normal";
       const arch = file === "iaa.json" ? "interrupted" : file === "coarctation.json" ? "coarctation" : "normal";
       expect(buildOf(models)).toEqual({
         anatomy,
-        pulmonaryAtresia: file === "tof_pa.json",
+        pulmonaryAtresia: file === "tof_pa.json" || file.startsWith("paivs"),
         arch,
         // the Darling type comes from the channel's declared outlet, so only the cardiac patient is true
         pvcCardiac: file === "tapvc_cardiac.json",
